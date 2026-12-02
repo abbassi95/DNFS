@@ -1,44 +1,220 @@
-# Dual-Network Feature Selection
+# DNFS: embedded feature selection with a dual-network architecture
 
-## Description
-This repository contains the source code to reproduce the results stated in the paper "Embedded Feature Selection Using Dual-Network Architecture".
+[![tests](https://github.com/abbassi95/DNFS/actions/workflows/tests.yml/badge.svg)](https://github.com/abbassi95/DNFS/actions/workflows/tests.yml)
+
+Code for the paper
+
+> A. Abbassi, A. Dörpinghaus, N. Römgens, T. Grießmann and R. Rolfes.
+> Embedded feature selection using dual-network architecture.
+> *Machine Learning with Applications* 21 (2025) 100672.
+> [doi:10.1016/j.mlwa.2025.100672](https://doi.org/10.1016/j.mlwa.2025.100672)
+
+The accepted manuscript is in [paper/accepted_manuscript.pdf](paper/accepted_manuscript.pdf).
+The published version is open access under the DOI above.
+
+## Method
+
+DNFS trains two multilayer perceptrons together. The selection network receives a shuffled
+batch and outputs a mask m in [0, 1]^d (sigmoid output, one entry per feature). Because the
+input is shuffled, the mask cannot depend on the individual sample and becomes a global mask.
+The mask multiplies the unshuffled batch, and the task network takes one optimizer step on the
+masked data. The selection network is then updated to minimise
+
+    L_selection = lambda * L_task + p(m)
+
+where L_task is the loss of the updated task network (MSE or cross-entropy) and p(m) is the
+mean of the mask. The single hyperparameter lambda sets how strongly feature use is penalised;
+Section 6.3 of the paper gives an estimate for it. After training, a feature counts as selected
+if its mask entry is above delta = 0.01 in more than p = 75 % of the epochs in the second half
+of training (Section 6.5). The number of selected features is not set in advance.
 
 ## Installation
-Since we have only tested the implementation on Linux systems, we recommend using one if you intend to reproduce the results yourself. If you are using a virtual environment with pip, simply install the 'requirements.txt,' via
+
+Two setups are supported.
+
+The versions used for the paper (Python 3.10 is required for TensorFlow 2.9):
 
 ```bash
+python3.10 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements-paper.txt
+```
+
+A current setup (tested with Python 3.12, TensorFlow 2.22 and Keras 3):
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-and you should be ready to go. On Windows, you may need to change the optimizer from
-
-```python
-    keras.optimizers.legacy.Adam()
-```
-
-inside `feature_selector.py` to
-
-```python
-    keras.optimizers.Adam()
-```
+The code runs on CPU; no GPU is needed for any of the experiments. It was tested on Linux
+(for the paper) and on Windows 11. Optionally install the package with `pip install -e .` to
+import `dnfs` from anywhere.
 
 ## Usage
-The file `feature_selector.py` contains the implementation based on the working principles outlined in the paper. If you intend to reproduce the results, you need to execute the files corresponding to the respective datasets. If you are using Spyder, you can directly execute the code blocks step by step.
-
-For the Ames Housing dataset, you must specify the path to the AmesHousing.csv file.
-
-The following code initializes the selector:
 
 ```python
-# Generate Selector instance
-selector = FeatureSelector(selector_nodes = [276,256,276],
-               task_nodes = [276, 128, 64, 32, 1])
+from dnfs import FeatureSelector
 
-# Compile selector
-selector.compile(factor_loss = factor_loss)
-
-# Perform selection. 
-history = selector.fit(epochs, X_train, y_train, validation_data=(X_test, y_test), verbose=2)
+# X_train: (n, 276) array, y_train: (n,) target scaled to [0, 1]
+selector = FeatureSelector(selector_nodes=[276, 256, 276],
+                           task_nodes=[276, 128, 64, 32, 1],
+                           task_activation="relu")
+selector.compile(factor_loss=20)          # lambda
+history = selector.fit(600, X_train, y_train, validation_data=(X_val, y_val))
+selected = selector.eval()                # indices of the selected features
 ```
 
-The process is similar for every dataset. For dataset-specific information, please refer to the comments inside the respective files, as you may need to change some parameters if you want to switch to non-linear datasets, for example.
+For classification, pass one-hot labels and
+`compile(factor_loss=..., regression=False, loss="categorical_crossentropy", metric="categorical_accuracy")`.
+`history["masks"]` holds the mask of every epoch (features x epochs), and `history["num"]` the
+number of mask entries above the threshold per epoch. `compile` also accepts a custom
+penalization function, custom optimizers, and early stopping on the validation metric
+(`early_stopping=(patience, window)`).
+
+The first and last layer of the selection network must equal the number of features. The
+selection network uses dropout 0.5 after each hidden layer.
+
+## Reproducing the experiments
+
+Each script uses the settings of Tables E.7 and E.8 by default; all of them can be changed on
+the command line (`--help`). `--evaluate` additionally retrains a task network and an RBF
+SVM/SVR (C = 1, epsilon = 0.01) on all features and on the selected ones, as in Table 2 and
+Table C.6. `--output DIR` saves the training history and a JSON summary.
+
+| Experiment | Command | Epochs | lambda | Batch |
+|---|---|---|---|---|
+| Synthetic regression | `python experiments/synthetic.py --task regression` | 400 | 2 | 32 |
+| Synthetic classification | `python experiments/synthetic.py --task classification` | 400 | 3 | 32 |
+| Non-linear variants | add `--nonlinear` | 400 | 2 / 3 | 32 |
+| MNIST | `python experiments/mnist.py` | 300 | 10 | 64 |
+| Ames housing | `python experiments/ames.py` | 600 | 20 | 32 |
+| Basehock (20 Newsgroups) | `python experiments/basehock.py` | 200 | 0.5 | 64 |
+
+The synthetic script accepts `--trials N` to repeat the selection with N seeds and report the
+share of valid and optimal subsets (Definitions 1 to 3 of the paper). MNIST and the 20
+Newsgroups data are downloaded by scikit-learn on first use. The Ames data are included in
+`data/AmesHousing.csv` (De Cock, 2011).
+
+On a laptop CPU, one synthetic run takes about one minute.
+
+## Results reported in the paper
+
+Synthetic data (Table 1). Valid: the subset contains all information about the target and no
+noise features. Optimal: valid and of minimal size 4.
+
+| Dataset | Valid | Subset size | Optimal |
+|---|---|---|---|
+| Regression, linear | 100 % | 4 | 100 % |
+| Classification, linear | 100 % | 4 | 100 % |
+| Regression, non-linear | 100 % | 4.13 +- 0.4 | 95 % |
+| Classification, non-linear | 100 % | 4.33 +- 0.52 | 93 % |
+
+Benchmark data (Table 2). Baseline: task network trained on all features.
+
+| Dataset | Baseline | With selected features | Selected features |
+|---|---|---|---|
+| MNIST (784 pixels) | 96.9 % +- 0.01 % accuracy | 95.5 % +- 0.3 % | 50 +- 2 |
+| Ames housing (276 features) | 17,000 +- 300 $ MAE | 15,000 +- 500 $ | 20 +- 3 |
+| Basehock (7862 features) | 96 % accuracy | 95 % | 53 +- 4 |
+
+## Checks of this version of the code
+
+The code was refactored in 2026 (see the commit history). Three-seed runs with TensorFlow 2.9
+and the default settings gave:
+
+- Linear regression: optimal subset in 3 of 3 runs, as in Table 1.
+- Linear classification: valid subset in 1 of 3 runs, optimal in 0 of 3.
+- Non-linear regression: valid in 3 of 3 runs, always with 5 features (x2 and x5 both kept),
+  optimal in 0 of 3.
+
+The original scripts, run unchanged apart from a typo fix, gave the same picture (optimal in 1
+of 3 classification runs and 0 of 3 non-linear regression runs). The settings used for these
+rows of Table 1 therefore seem to differ from the defaults listed in Table E.7.
+For Ames, the preprocessing gives the same 276 features as the paper, and the SVR on all
+features reaches a validation MAE of 18,186 $ (Table C.6: 18,191 $). The full MNIST, Ames and
+Basehock selections were not rerun for this check.
+
+## Differences between the paper and the code
+
+- Output activation for the synthetic tasks. Appendix E.3 states a linear (regression) or
+  softmax (classification) output layer. The original scripts used sigmoid, and with sigmoid
+  the linear regression run matches Table 1 (3 of 3 optimal, against 1 of 3 with a linear
+  output). The script keeps sigmoid; use `--task-activation` to change it.
+- Synthetic classification labels are the complement of Eq. (6) (1 inside the shell
+  4 < sum x_i^2 < 16). This is the same binary task.
+- Ames: Table E.7 lists lambda = 1e-9, which does not fit lambda_calc = 20 from Eq. (7). The
+  script uses 20, as the original script did.
+- MNIST: the original script used lambda = 0.9, 100 epochs, a 784-242-64-10 task network and
+  7000 samples. The defaults now follow the paper (lambda = 10, 300 epochs, 784-242-100-10,
+  10,000 samples). Pixels are scaled to [0, 1]; the paper does not state the scaling.
+- Basehock: the paper used 7862 features and 1992 documents. The preprocessing that produced
+  these is not available. `experiments/basehock.py` uses the classes sci.space and rec.autos of
+  20 Newsgroups with TF-IDF (up to 20,000 terms, 1977 documents), like the original script, so
+  its numbers are not directly comparable with Table 2.
+- The epochs for retraining with `--evaluate` (default 100) are not stated in the paper.
+
+## Changes to the original implementation
+
+The method is unchanged. The following were bugs in the original code and are fixed:
+
+- The batch shuffle used `np.random.permutation` inside a `tf.function`, which is evaluated
+  once when the graph is traced, so every batch used the same permutation. It is now
+  `tf.random.shuffle`, which draws a new permutation for every batch.
+- The recorded penalization (Fig. 6, right) was always zero because it was never accumulated.
+- The `penalization_fn` and `optimizer` arguments of `compile` were ignored.
+- `eval` left out the last epoch from the selection interval and returned a tuple, so the
+  printed subset size was always 1.
+- The classification script failed (typo `threhold`), the MNIST script passed integer labels to
+  a categorical loss, the Basehock script crashed (training commented out, 20 outputs for two
+  classes), and the Ames script used a fixed local path.
+- `requirements.txt` was a full environment export including Windows-only and IDE packages.
+
+## Repository structure
+
+```
+dnfs/
+  selector.py      FeatureSelector (Algorithm 1) and the MLP builder
+  synthetic.py     synthetic datasets (Eqs. 3 to 6) and the valid/optimal checks
+  evaluation.py    retraining on selected features (task network, SVM/SVR)
+experiments/       one script per dataset, settings from Tables E.7 and E.8
+tests/             unit tests (pytest)
+data/              Ames housing data
+paper/             accepted manuscript
+```
+
+## Tests
+
+```bash
+pytest
+```
+
+The tests check the synthetic data against Eqs. (3) to (6), the selection rule of Section 6.5,
+the loss bookkeeping, and short training runs for regression and classification. They take
+about 20 seconds on CPU and run on GitHub Actions with both dependency sets.
+
+## Citation
+
+```bibtex
+@article{abbassi2025dnfs,
+  title   = {Embedded feature selection using dual-network architecture},
+  author  = {Abbassi, Abderrahim and D{\"o}rpinghaus, Arved and R{\"o}mgens, Niklas and
+             Grie{\ss}mann, Tanja and Rolfes, Raimund},
+  journal = {Machine Learning with Applications},
+  volume  = {21},
+  pages   = {100672},
+  year    = {2025},
+  doi     = {10.1016/j.mlwa.2025.100672}
+}
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The Ames housing data are from De Cock (2011), Journal of
+Statistics Education 19(3).
+
+## Acknowledgements
+
+Funded by the German Federal Ministry for Economic Affairs and Climate Action through the
+project SONYA (FKZ 03EE3026B).

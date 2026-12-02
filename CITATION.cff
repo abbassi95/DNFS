@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper below."
+title: "DNFS: embedded feature selection using dual-network architecture"
+authors:
+  - family-names: Abbassi
+    given-names: Abderrahim
+  - family-names: Dörpinghaus
+    given-names: Arved
+  - family-names: Römgens
+    given-names: Niklas
+  - family-names: Grießmann
+    given-names: Tanja
+  - family-names: Rolfes
+    given-names: Raimund
+license: MIT
+repository-code: "https://github.com/abbassi95/DNFS"
+preferred-citation:
+  type: article
+  title: "Embedded feature selection using dual-network architecture"
+  authors:
+    - family-names: Abbassi
+      given-names: Abderrahim
+    - family-names: Dörpinghaus
+      given-names: Arved
+    - family-names: Römgens
+      given-names: Niklas
+    - family-names: Grießmann
+      given-names: Tanja
+    - family-names: Rolfes
+      given-names: Raimund
+  journal: "Machine Learning with Applications"
+  volume: 21
+  start: 100672
+  year: 2025
+  doi: "10.1016/j.mlwa.2025.100672"
