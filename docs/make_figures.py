@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import matplotlib
+import matplotlib.collections
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -21,7 +22,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from dnfs import select_features
+from dnfs import generate_data, select_features
 
 DATA = ROOT / "docs" / "data"
 OUT = ROOT / "docs" / "figures"
@@ -37,10 +38,7 @@ TASKS = {
     "reg-nl": "Regression, non-linear",
     "cls-nl": "Classification, non-linear",
 }
-SETTINGS = {  # (lambda, delta)
-    "paper": {"reg": (2, 0.01), "cls": (3, 0.01), "reg-nl": (2, 0.01), "cls-nl": (3, 0.01)},
-    "tuned": {"reg": (20, 0.2), "cls": (10, 0.2), "reg-nl": (20, 0.2), "cls-nl": (1, 0.02)},
-}
+SETTINGS = {"reg": (20, 0.2), "cls": (10, 0.2), "reg-nl": (20, 0.2), "cls-nl": (1, 0.02)}
 FEATURE_COLORS = [BLUE] * 4 + [GRAY] + [ORANGE] * 4 + [GRAY]
 
 plt.rcParams.update({
@@ -64,45 +62,197 @@ def save(fig, name):
     print("wrote", OUT / name)
 
 
-def box(ax, xy, w, h, text, color):
-    ax.add_patch(FancyBboxPatch(xy, w, h, boxstyle="round,pad=0.02,rounding_size=0.06",
-                                fc=color, ec="none", alpha=0.95))
-    ax.text(xy[0] + w / 2, xy[1] + h / 2, text, ha="center", va="center", color="white",
-            fontsize=10.5)
+RED = "#d9483b"
+DIV = matplotlib.colors.LinearSegmentedColormap.from_list("div", [BLUE, "#efefef", RED])
+AQUA_DARK, BLUE_LIGHT, AQUA_LIGHT = "#00866b", "#eaf3fd", "#e6f7f3"
+CELL = 0.3  # size of one matrix cell in axis units
+B, D = 8, 10
 
 
-def arrow(ax, a, b, text=None, offset=(0, 0.12)):
-    ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=14, color=INK2, lw=1.4))
-    if text:
-        ax.text((a[0] + b[0]) / 2 + offset[0], (a[1] + b[1]) / 2 + offset[1], text,
-                ha="center", va="center", fontsize=9.5, color=INK)
+def mix(color, value):
+    """Blend white and color; value 0 gives white, 1 gives color."""
+    c = np.array(matplotlib.colors.to_rgb(color))
+    return tuple(1 - value * (1 - c))
 
 
-def method_diagram():
-    fig, ax = plt.subplots(figsize=(9.5, 3.6))
-    ax.set_xlim(0, 10)
-    ax.set_ylim(0, 3.8)
+def matrix(ax, x0, y0, values, title, title_above=True, row_ids=None):
+    im = ax.imshow(values, cmap=DIV, vmin=-2.2, vmax=2.2, interpolation="nearest",
+                   extent=(x0, x0 + D * CELL, y0, y0 + B * CELL), zorder=2)
+    for k in range(D + 1):
+        ax.plot([x0 + k * CELL] * 2, [y0, y0 + B * CELL], color="white", lw=1.2, zorder=3)
+    for k in range(B + 1):
+        ax.plot([x0, x0 + D * CELL], [y0 + k * CELL] * 2, color="white", lw=1.2, zorder=3)
+    ids = []
+    for r in range(B):
+        ids.append(ax.text(x0 - 0.12, y0 + (B - r - 0.5) * CELL, "", ha="right", va="center",
+                           fontsize=7, color=INK2))
+    ty = y0 + B * CELL + 0.45 if title_above else y0 - 0.35
+    ax.text(x0 + D * CELL / 2, ty, title, ha="center", va="center", fontsize=11)
+    return im, ids
+
+
+def column_labels(ax, x0, y):
+    return [ax.text(x0 + (i + 0.5) * CELL, y, f"x{i}", ha="center", va="bottom", fontsize=7,
+                    color=INK2) for i in range(D)]
+
+
+def network(ax, xs, sizes, yc, color, light, label, label_y):
+    """Draw a fully connected network; return input edges, input nodes and output nodes."""
+    pad = 0.35
+    span = (max(sizes) - 1) * 0.26
+    ax.add_patch(FancyBboxPatch((xs[0] - pad, yc - span / 2 - pad), xs[-1] - xs[0] + 2 * pad,
+                                span + 2 * pad, boxstyle="round,pad=0,rounding_size=0.25",
+                                fc=light, ec="none", zorder=0))
+    pos = [[(x, yc + (j - (n - 1) / 2) * 0.26) for j in range(n)] for x, n in zip(xs, sizes)]
+    first_edges = []
+    for layer, (a, b) in enumerate(zip(pos[:-1], pos[1:])):
+        segs = [[p, q] for p in a for q in b]
+        lc = matplotlib.collections.LineCollection(segs, colors=[(0.55, 0.55, 0.55, 0.25)],
+                                                   lw=0.5, zorder=1)
+        ax.add_collection(lc)
+        if layer == 0:
+            first_edges = lc
+    nodes = []
+    for layer in pos:
+        nodes.append([ax.add_patch(plt.Circle(p, 0.095, fc=color, ec="white", lw=0.8, zorder=4))
+                      for p in layer])
+    ax.text((xs[0] + xs[-1]) / 2, label_y, label, ha="center", va="center", fontsize=11)
+    return first_edges, nodes[0], nodes[-1], sizes[1]
+
+
+def flow(ax, a, b, rad=0.0, dashed=False, color=INK2, lw=1.5):
+    ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=13, color=color, lw=lw,
+                                 connectionstyle=f"arc3,rad={rad}",
+                                 linestyle=(0, (4, 3)) if dashed else "-", zorder=5,
+                                 shrinkA=0, shrinkB=0))
+
+
+def loss_box(ax, xy, w, h, formula, label, color):
+    ax.add_patch(FancyBboxPatch(xy, w, h, boxstyle="round,pad=0,rounding_size=0.2", fc="white",
+                                ec=color, lw=1.6, zorder=2))
+    ax.text(xy[0] + w / 2, xy[1] + h * 0.62, formula, ha="center", va="center", fontsize=12.5)
+    ax.text(xy[0] + w / 2, xy[1] + h * 0.24, label, ha="center", va="center", fontsize=8.5,
+            color=INK2)
+
+
+def method_animation():
+    """Schematic of DNFS driven by a real run (linear synthetic regression, seed 15)."""
+    masks = np.load(DATA / "synthetic_masks_seeds15-24.npz")["reg"][0]  # (10, 400)
+    lam, delta = SETTINGS["reg"]
+    df = generate_data(linear=True, classification=False)
+    X = df[[f"x{i}" for i in range(D)]].to_numpy()
+    X = (X - X.mean(0)) / X.std(0)  # standardised for display only
+    rng = np.random.default_rng(0)
+
+    fig = plt.figure(figsize=(14, 7.8))
+    ax = fig.add_axes((0, 0, 1, 1))
+    ax.set_xlim(-0.2, 21.4)
+    ax.set_ylim(-1.35, 10.7)
+    ax.set_aspect("equal")
     ax.axis("off")
-    ax.text(0.35, 3.0, "batch $x$", ha="center", va="center")
-    ax.text(0.35, 0.8, "shuffled\nbatch $x'$", ha="center", va="center")
-    box(ax, (1.2, 0.35), 2.0, 0.9, r"selection net $\Gamma$", AQUA)
-    ax.text(3.85, 1.55, r"mask $m=\Gamma(x')$" "\n" r"$m\in[0,1]^{B\times d}$", ha="left", va="center",
-            fontsize=9.5)
-    ax.add_patch(plt.Circle((4.0, 3.0), 0.22, fc="white", ec=INK2, lw=1.4))
-    ax.text(4.0, 3.0, r"$\odot$", ha="center", va="center", fontsize=13)
-    box(ax, (5.2, 2.55), 2.0, 0.9, r"task net $\Pi$", BLUE)
-    ax.text(8.6, 3.0, r"$L_T = l(\Pi(m \odot x), y)$", ha="center", va="center")
-    ax.text(8.0, 0.8, r"$L_S = \lambda\, L_T + p(m)$", ha="center", va="center")
-    arrow(ax, (0.8, 3.0), (3.78, 3.0))
-    arrow(ax, (0.8, 0.8), (1.2, 0.8))
-    arrow(ax, (3.2, 0.8), (4.0, 2.78))
-    arrow(ax, (4.22, 3.0), (5.2, 3.0), r"$m \odot x$")
-    arrow(ax, (7.2, 3.0), (7.55, 3.0))
-    arrow(ax, (8.6, 2.75), (8.3, 1.05))
-    arrow(ax, (7.05, 0.8), (3.2, 0.55), "update $\\Gamma$ with $\\nabla L_S$", offset=(0, -0.3))
-    ax.text(6.2, 2.2, r"update $\Pi$ with $\nabla L_T$" "\n(one step per batch)",
-            ha="center", va="center", fontsize=9, color=INK2)
+
+    # inputs
+    im_x, ids_x = matrix(ax, 0.9, 6.3, np.zeros((B, D)), r"batch $x \in \mathbb{R}^{B \times d}$")
+    column_labels(ax, 0.9, 6.3 + B * CELL + 0.02)
+    im_s, ids_s = matrix(ax, 0.9, 1.3, np.zeros((B, D)), "shuffled batch $x'$",
+                         title_above=False)
+    flow(ax, (2.4, 6.1), (2.4, 3.95))
+    ax.text(2.6, 5.02, "new random\nrow order", ha="left", va="center", fontsize=8.5,
+            color=INK2)
+
+    # selection network and mask
+    _, _, out_g, _ = network(ax, [4.9, 5.75, 6.6, 7.45], [10, 7, 7, 10], 2.5, AQUA,
+                                   AQUA_LIGHT, r"selection network $\Gamma$", 4.35)
+    flow(ax, (4.05, 2.5), (4.5, 2.5))
+    flow(ax, (7.9, 2.5), (8.35, 2.5))
+    mx0, my0, mh = 8.5, 1.3, B * CELL
+    ax.add_patch(plt.Rectangle((mx0, my0), D * CELL, mh, fc="#f7f7f7", ec="none", zorder=1))
+    bars = [ax.add_patch(plt.Rectangle((mx0 + (i + 0.12) * CELL, my0), 0.76 * CELL, 0,
+                                       fc=AQUA, ec="none", zorder=2)) for i in range(D)]
+    ax.plot([mx0, mx0 + D * CELL], [my0 + delta * mh] * 2, color=INK, lw=0.9, ls="--", zorder=3)
+    ax.text(mx0 + D * CELL + 0.08, my0 + delta * mh, r"$\delta$", ha="left", va="center",
+            fontsize=9)
+    ax.text(mx0 - 0.08, my0 + mh, "1", ha="right", va="center", fontsize=7, color=INK2)
+    ax.text(mx0 - 0.08, my0, "0", ha="right", va="center", fontsize=7, color=INK2)
+    mask_labels = column_labels(ax, mx0, my0 - 0.3)
+    for t in mask_labels:
+        t.set_va("top")
+    ax.text(mx0 + D * CELL / 2, my0 - 0.62, r"mask $m = \Gamma(x')$, mean over the batch",
+            ha="center", va="top", fontsize=11)
+
+    # product and task network
+    ox, oy = 10.0, 7.5
+    ax.add_patch(plt.Circle((ox, oy), 0.27, fc="white", ec=INK2, lw=1.5, zorder=4))
+    ax.text(ox, oy, r"$\odot$", ha="center", va="center", fontsize=15, zorder=5)
+    flow(ax, (4.05, oy), (ox - 0.3, oy))
+    flow(ax, (ox, my0 + mh + 0.15), (ox, oy - 0.3))
+    flow(ax, (ox + 0.3, oy), (10.65, oy))
+    im_m, _ = matrix(ax, 10.8, 6.3, np.zeros((B, D)), r"masked batch $m \odot x$")
+    masked_labels = column_labels(ax, 10.8, 6.3 + B * CELL + 0.02)
+    edges_p, in_p, _, n_hidden = network(ax, [14.85, 15.7, 16.55, 17.4], [10, 8, 5, 1], oy,
+                                         BLUE, BLUE_LIGHT, r"task network $\Pi$", 9.4)
+    flow(ax, (14.0, oy), (14.45, oy))
+
+    # losses and updates
+    loss_box(ax, (18.35, 6.85), 2.8, 1.3, r"$L_T = l(\Pi(m \odot x), y)$", "task loss", BLUE)
+    loss_box(ax, (18.35, 1.85), 2.8, 1.3, r"$L_S = \lambda L_T + p(m)$", "selection loss",
+             AQUA_DARK)
+    flow(ax, (17.65, oy), (18.3, oy))
+    flow(ax, (19.75, 6.8), (19.75, 3.2))
+    ax.text(19.9, 5.0, r"$\times\,\lambda$", ha="left", va="center", fontsize=10)
+    flow(ax, (11.75, 2.5), (18.3, 2.5))
+    ax.text(15.0, 2.7, r"$p(m)$ = mean of the mask", ha="center", va="bottom", fontsize=9.5)
+    flow(ax, (19.75, 8.2), (17.55, 8.85), rad=0.45, dashed=True, color=ORANGE)
+    ax.text(19.5, 9.3, r"update $\Pi$ with $\nabla L_T$", ha="center", va="center",
+            fontsize=9.5, color=ORANGE)
+    flow(ax, (19.75, 1.8), (6.15, 0.95), rad=-0.22, dashed=True, color=ORANGE)
+    ax.text(13.0, -0.75, r"update $\Gamma$ with $\nabla L_S$", ha="center", va="center",
+            fontsize=9.5, color=ORANGE)
+
+    epoch_text = ax.text(21.3, 10.45, "", ha="right", va="center", fontsize=10, color=INK2)
+    ax.text(0.2, 10.45, "DNFS: one training step per batch", ha="left", va="center",
+            fontsize=13)
+
+    state = {"batch": None}
+
+    def new_batch():
+        rows = rng.choice(len(X), B, replace=False)
+        perm = rng.permutation(B)
+        state["batch"] = (X[rows], perm)
+
+    def draw(epoch, frame):
+        if state["batch"] is None or frame % 4 == 0:
+            new_batch()
+        xb, perm = state["batch"]
+        m = masks[:, epoch]
+        im_x.set_data(xb)
+        im_s.set_data(xb[perm])
+        im_m.set_data(xb * m)
+        for r in range(B):
+            ids_x[r].set_text(str(r + 1))
+            ids_s[r].set_text(str(perm[r] + 1))
+        for i in range(D):
+            bars[i].set_height(m[i] * mh)
+            on = m[i] > delta
+            for t in (mask_labels[i], masked_labels[i]):
+                t.set_color(INK if on else "#bbbbbb")
+                t.set_fontweight("bold" if on else "normal")
+            in_p[i].set_facecolor(mix(BLUE, 0.15 + 0.85 * m[i]))
+            out_g[i].set_facecolor(mix(AQUA, 0.15 + 0.85 * m[i]))
+        edges_p.set_colors([(0.15, 0.49, 0.88, 0.05 + 0.45 * m[i])
+                            for i in range(D) for _ in range(n_hidden)])
+        epoch_text.set_text(rf"linear synthetic regression, $\lambda$ = {lam:g}, "
+                            f"epoch {epoch + 1} of {masks.shape[1]}")
+        return []
+
+    draw(masks.shape[1] - 1, 0)
     save(fig, "method.png")
+
+    frames = list(range(0, 120, 3)) + list(range(120, 400, 8)) + [399] * 15
+    anim = FuncAnimation(fig, lambda k: draw(frames[k], k), frames=len(frames), blit=False)
+    anim.save(OUT / "method.gif", writer=PillowWriter(fps=8), dpi=72)
+    plt.close(fig)
+    print("wrote", OUT / "method.gif")
 
 
 def synthetic_animation():
@@ -111,8 +261,8 @@ def synthetic_animation():
     fig, axes = plt.subplots(2, 2, figsize=(9, 5.6), sharey=True)
     bars, titles = [], []
     for ax, task in zip(axes.flat, TASKS):
-        masks = data[f"{task}__tuned"][seed_index]
-        lam, delta = SETTINGS["tuned"][task]
+        masks = data[task][seed_index]
+        lam, delta = SETTINGS[task]
         b = ax.bar(range(10), masks[:, 0], color=FEATURE_COLORS, width=0.7)
         ax.axhline(delta, color=INK, lw=1, ls="--")
         ax.text(9.6, delta, rf" $\delta$={delta:g}", va="bottom", ha="right", fontsize=8.5,
@@ -150,54 +300,24 @@ def synthetic_animation():
 
 def convergence():
     data = np.load(DATA / "synthetic_masks_seeds15-24.npz")
-    fig, axes = plt.subplots(2, 2, figsize=(9, 5.6), sharex=True)
+    fig, axes = plt.subplots(2, 2, figsize=(9, 5.6), sharex=True, sharey=True)
     for ax, task in zip(axes.flat, TASKS):
-        for name, color, label in [("paper", GRAY, "Table E.7 settings"),
-                                   ("tuned", BLUE, "version 1.1 settings")]:
-            lam, delta = SETTINGS[name][task]
-            counts = (data[f"{task}__{name}"] > delta).sum(axis=1)  # seeds x epochs
-            epochs = np.arange(1, counts.shape[1] + 1)
-            ax.fill_between(epochs, counts.min(0), counts.max(0), color=color, alpha=0.18, lw=0)
-            ax.plot(epochs, counts.mean(0), color=color, lw=2,
-                    label=rf"{label} ($\lambda$={lam:g}, $\delta$={delta:g})")
+        lam, delta = SETTINGS[task]
+        counts = (data[task] > delta).sum(axis=1)  # seeds x epochs
+        epochs = np.arange(1, counts.shape[1] + 1)
+        ax.fill_between(epochs, counts.min(0), counts.max(0), color=BLUE, alpha=0.18, lw=0)
+        ax.plot(epochs, counts.mean(0), color=BLUE, lw=2)
         ax.axhline(4, color=INK, lw=1, ls=":")
-        ax.set_title(TASKS[task])
-        ax.set_ylim(0, 13.8)
-        ax.set_yticks(range(0, 11, 2))
-        ax.legend(loc="upper right", fontsize=8.5)
+        ax.set_title(rf"{TASKS[task]} ($\lambda$={lam:g}, $\delta$={delta:g})")
+        ax.set_ylim(0, 10.5)
     for ax in axes[:, 0]:
         ax.set_ylabel(r"features with $m_i > \delta$")
     for ax in axes[1]:
         ax.set_xlabel("epoch")
     fig.suptitle("Number of features above the threshold per epoch, seeds 15 to 24 "
-                 "(line: mean, band: min to max; dotted: minimal subset size 4)", fontsize=10)
+                 "(line: mean, band: min to max, dotted: 4 features)", fontsize=10)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     save(fig, "convergence.png")
-
-
-def heldout_comparison():
-    df = pd.read_csv(DATA / "heldout_seeds15-24.csv")
-    fig, ax = plt.subplots(figsize=(8, 3.4))
-    x = np.arange(len(TASKS))
-    for k, (name, color, label) in enumerate([("paper", GRAY, "Table E.7 settings (v1.0)"),
-                                              ("tuned", BLUE, "version 1.1 settings")]):
-        vals = []
-        for task in TASKS:
-            lam, delta = SETTINGS[name][task]
-            row = df[(df.task == task) & (df["lambda"] == lam) & (df.delta == delta)
-                     & (df.p == 0.75)].iloc[0]
-            vals.append(100 * row.optimal)
-        pos = x + (k - 0.5) * 0.36
-        ax.bar(pos, vals, width=0.34, color=color, label=label)
-        for p_, v in zip(pos, vals):
-            ax.text(p_, v + 1.5, f"{v:.0f} %", ha="center", va="bottom", fontsize=9)
-    ax.set_xticks(x, [t.replace(", ", "\n") for t in TASKS.values()])
-    ax.set_ylabel("optimal subsets (%)")
-    ax.set_ylim(0, 112)
-    ax.grid(axis="x", visible=False)
-    ax.legend(loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.18))
-    ax.set_title("Ten held-out seeds (15 to 24), p = 0.75", pad=28)
-    save(fig, "heldout_comparison.png")
 
 
 def parameter_study():
@@ -213,7 +333,7 @@ def parameter_study():
                 v = 100 * piv.values[i, j]
                 ax.text(j, i, f"{v:.0f}", ha="center", va="center", fontsize=7.5,
                         color="white" if v > 60 else INK)
-        lam, delta = SETTINGS["tuned"][task]
+        lam, delta = SETTINGS[task]
         i, j = list(piv.index).index(lam), list(piv.columns).index(delta)
         ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, ec=ORANGE, lw=2))
         ax.set_xticks(range(piv.shape[1]), [f"{d:g}" for d in piv.columns], fontsize=8)
@@ -225,7 +345,7 @@ def parameter_study():
     cb = fig.colorbar(im, ax=axes, fraction=0.015, pad=0.01)
     cb.set_label("optimal subsets (%)")
     fig.suptitle("Parameter study on seeds 0 to 14 (5 to 15 runs per cell); "
-                 "outlined: version 1.1 setting", fontsize=10, y=1.02)
+                 "outlined: default setting", fontsize=10, y=1.02)
     save(fig, "parameter_study.png")
 
 
@@ -332,9 +452,8 @@ def ames_features():
 
 
 if __name__ == "__main__":
-    method_diagram()
+    method_animation()
     convergence()
-    heldout_comparison()
     parameter_study()
     benchmarks()
     ames_features()

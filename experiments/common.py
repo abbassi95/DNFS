@@ -17,10 +17,7 @@ import tensorflow as tf
 
 
 def base_parser(description, epochs, factor_loss, batch_size):
-    """Argument parser with the options every experiment has.
-
-    The defaults passed in are the values of Table E.7.
-    """
+    """Argument parser with the options every experiment has."""
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--epochs", type=int, default=epochs)
     parser.add_argument("--factor-loss", type=float, default=factor_loss,

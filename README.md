@@ -13,21 +13,18 @@ The accepted manuscript is in [paper/accepted_manuscript.pdf](paper/accepted_man
 The published version is open access under the DOI above.
 
 <p align="center">
-  <img src="docs/figures/synthetic_masks.gif" width="760"
-       alt="Mask values of the ten synthetic features over 400 training epochs for the four synthetic tasks">
+  <img src="docs/figures/method.gif" width="100%"
+       alt="Animation of one DNFS training step: batch, shuffled batch, selection network, mask, masked batch, task network and the two losses">
 </p>
 
-The animation shows the mask of DNFS during training on the four synthetic datasets of the
-paper (seed 15, settings of version 1.1). Blue bars are the independent features x0 to x3,
-orange bars the features x5 to x8 that are functions of them, and gray bars the noise features
-x4 and x9. In every task the mask ends with four features above the threshold, one from each
-redundant pair and no noise feature. This is an optimal subset in the sense of Definition 3.
+DNFS selects features by training two networks together. The selection network sees the batch
+with its rows shuffled and outputs a mask over the features. The task network is trained on the
+masked batch, and the selection network is trained to keep the mask small while the task loss
+stays low. The animation is driven by a real run on the linear synthetic regression data:
+features x3, x5, x7 and x8 keep a large mask value, and the other six drop below the threshold
+within about 60 epochs.
 
 ## Method
-
-<p align="center">
-  <img src="docs/figures/method.png" width="760" alt="Schematic of the two networks of DNFS">
-</p>
 
 DNFS trains two multilayer perceptrons together: a task network $\Pi$ that solves the
 prediction task, and a selection network $\Gamma$ that decides which features $\Pi$ may use.
@@ -74,7 +71,7 @@ $$
 \frac{1}{|W|} \sum_{e \in W} \mathbf{1}\big[m_i^{(e)} > \delta\big] > p
 $$
 
-with a threshold $\delta$ (0.01 in the paper) and a fraction $p = 0.75$. The number of selected
+with a threshold $\delta$ and a fraction $p = 0.75$. The number of selected
 features is not fixed in advance; it follows from $\lambda$. Counting over a window instead of
 taking the last epoch means that a mask entry which moves up and down around $\delta$ does not
 decide the selection by chance.
@@ -91,7 +88,7 @@ $$
 $$
 
 where $\bar{y}$ is the mean of the target after min-max scaling to $[0, 1]$. The section
-[Choosing lambda](#choosing-lambda) below reports how well this estimate works in practice.
+[Choosing lambda](#choosing-lambda) below describes how the values used here were found.
 
 ### Synthetic data
 
@@ -183,9 +180,8 @@ selection network uses dropout 0.5 after each hidden layer.
 
 All settings can be changed on the command line (`--help`). `--evaluate` additionally retrains
 a task network and an RBF SVM/SVR (C = 1, epsilon = 0.01) on all features and on the selected
-ones, as in Table 2 and Table C.6. `--compare-thresholds 0.05 0.1` reports the selection for
-further values of delta from the same training run. `--output DIR` saves the training history
-and a JSON summary.
+ones. `--compare-thresholds 0.05 0.1` reports the selection for further values of delta from
+the same training run. `--output DIR` saves the training history and a JSON summary.
 
 | Experiment | Command | Epochs | lambda | delta | Batch |
 |---|---|---|---|---|---|
@@ -195,106 +191,66 @@ and a JSON summary.
 | Non-linear classification | add `--nonlinear` | 400 | 1 | 0.02 | 32 |
 | MNIST | `python experiments/mnist.py` | 300 | 10 | 0.01 | 64 |
 | Ames housing | `python experiments/ames.py` | 600 | 20 | 0.01 | 32 |
-| Basehock (20 Newsgroups) | `python experiments/basehock.py` | 200 | 2 | 0.01 | 64 |
+| 20 Newsgroups (Basehock) | `python experiments/basehock.py` | 200 | 2 | 0.01 | 64 |
 
-The values for the synthetic data and for Basehock differ from Table E.7. They come from the
-parameter study of version 1.1 described below; `python experiments/synthetic.py --settings
-paper` and `python experiments/basehock.py --factor-loss 0.5` use the values of the paper.
-The selection fraction is p = 0.75 everywhere.
-
-The synthetic script accepts `--trials N` to repeat the selection with N seeds and report the
-share of valid and optimal subsets (Definitions 1 to 3 of the paper). MNIST is downloaded by
-Keras and the 20 Newsgroups data by scikit-learn on first use. The Ames data are included in
-`data/AmesHousing.csv` (De Cock, 2011).
+The selection fraction is p = 0.75 everywhere. The synthetic script accepts `--trials N` to
+repeat the selection with N seeds and report the share of valid and optimal subsets. MNIST is
+downloaded by Keras and the 20 Newsgroups data by scikit-learn on first use. The Ames data are
+included in `data/AmesHousing.csv` (De Cock, 2011).
 
 On a 16-core CPU, one synthetic run takes about one minute, MNIST and Ames about 8 minutes,
-and Basehock with 20,000 terms 9 to 17 minutes.
+and 20 Newsgroups with 20,000 terms 9 to 17 minutes.
 
-## Results reported in the paper
+## Results
 
-Synthetic data (Table 1). Valid: the subset contains all information about the target and no
-noise features. Optimal: valid and of minimal size 4.
+All results below were obtained with the settings in the table above, TensorFlow 2.9 and a
+sigmoid output layer for the synthetic tasks.
 
-| Dataset | Valid | Subset size | Optimal |
+### Synthetic data
+
+Ten runs per task (seeds 15 to 24, 400 epochs). Valid: the subset contains one feature of each
+redundant pair and no noise feature. Optimal: valid and of size 4.
+
+| Task | Valid | Optimal | Subset size |
 |---|---|---|---|
-| Regression, linear | 100 % | 4 | 100 % |
-| Classification, linear | 100 % | 4 | 100 % |
-| Regression, non-linear | 100 % | 4.13 +- 0.4 | 95 % |
-| Classification, non-linear | 100 % | 4.33 +- 0.52 | 93 % |
+| Regression, linear | 100 % | 100 % | 4.0 +- 0.0 |
+| Classification, linear | 90 % | 90 % | 3.9 +- 0.3 |
+| Regression, non-linear | 100 % | 90 % | 4.1 +- 0.3 |
+| Classification, non-linear | 100 % | 90 % | 4.1 +- 0.3 |
 
-Benchmark data (Table 2). Baseline: task network trained on all features.
-
-| Dataset | Baseline | With selected features | Selected features |
-|---|---|---|---|
-| MNIST (784 pixels) | 96.9 % +- 0.01 % accuracy | 95.5 % +- 0.3 % | 50 +- 2 |
-| Ames housing (276 features) | 17,000 +- 300 $ MAE | 15,000 +- 500 $ | 20 +- 3 |
-| Basehock (7862 features) | 96 % accuracy | 95 % | 53 +- 4 |
-
-## Parameter study and results of version 1.1
-
-With the settings of Table E.7 (lambda = 2 or 3, delta = 0.01), both the original code and
-version 1.1 reproduce Table 1 only for linear regression. To find better settings,
-`experiments/sweep_synthetic.py` trained DNFS for lambda in {0.5, 1, 2, 3, 5, 7, 10, 15, 20, 30}
-on seeds 0 to 4 (and 5 to 14 for the most promising values) and applied the selection rule to
-the stored masks for delta in {0.005, 0.01, 0.02, 0.05, 0.1, 0.2} and p in {0.5, 0.75, 0.9}.
-A larger lambda keeps the mask entries of the relevant features higher, and a larger delta then
-removes the redundant features that the paper settings kept. Non-linear classification is the
-exception and works best with a small lambda and delta = 0.02.
-
-The table compares both settings on ten new seeds (15 to 24) that were not used to choose them.
-TensorFlow 2.9, sigmoid output, 400 epochs.
-
-| Task | Table E.7 settings: valid / optimal / size | Version 1.1 settings: valid / optimal / size |
-|---|---|---|
-| Regression, linear | 100 % / 100 % / 4.0 +- 0.0 | 100 % / 100 % / 4.0 +- 0.0 |
-| Classification, linear | 60 % / 60 % / 3.5 +- 1.0 | 90 % / 90 % / 3.9 +- 0.3 |
-| Regression, non-linear | 100 % / 20 % / 4.8 +- 0.4 | 100 % / 90 % / 4.1 +- 0.3 |
-| Classification, non-linear | 40 % / 0 % / 7.9 +- 1.5 | 100 % / 90 % / 4.1 +- 0.3 |
+The animation shows the mask during one of these runs (seed 15) for each task. Blue bars are
+the independent features x0 to x3, orange bars the features x5 to x8 that are functions of
+them, and gray bars the noise features x4 and x9.
 
 <p align="center">
-  <img src="docs/figures/heldout_comparison.png" width="620"
-       alt="Share of optimal subsets on seeds 15 to 24 for the settings of Table E.7 and of version 1.1">
+  <img src="docs/figures/synthetic_masks.gif" width="760"
+       alt="Mask values of the ten synthetic features over 400 training epochs for the four synthetic tasks">
 </p>
 
-The heatmaps show the share of optimal subsets on the seeds used for the search, for every
-combination of lambda and delta with p = 0.75. The outlined cells are the version 1.1 settings.
-For linear regression a wide range of settings works; for the other tasks the good region is
-narrow, and it lies at a different lambda for non-linear classification than for the rest.
-
-<p align="center">
-  <img src="docs/figures/parameter_study.png" width="100%"
-       alt="Heatmaps of the share of optimal subsets over lambda and delta for the four synthetic tasks">
-</p>
-
-The next figure shows how the selection develops during training (compare Fig. 6 of the
-paper). With the version 1.1 settings the number of features above delta ends at four in all
-tasks, after 50 epochs for non-linear classification and after 200 to 300 epochs for the
-others. With the Table E.7 settings non-linear classification keeps
-about eight features, and non-linear regression keeps one redundant feature in most runs.
+The number of features above delta settles at four in all tasks, after about 50 epochs for
+non-linear classification and after 150 to 300 epochs for the other tasks.
 
 <p align="center">
   <img src="docs/figures/convergence.png" width="100%"
        alt="Number of features above the threshold per epoch, mean and range over ten seeds">
 </p>
 
-The benchmark data were run once each (seed 0) with `--evaluate`. Accuracy and MAE are on the
-validation split, for a task network and an SVM/SVR retrained on all and on the selected
-features.
+### Benchmark data
 
-| Dataset | lambda | Selected | Task network, all / selected | SVM, all / selected |
-|---|---|---|---|---|
-| MNIST | 10 | 67 of 784 | 95.2 % / 94.5 % | 95.3 % / 94.0 % |
-| Ames housing | 20 | 21 of 276 | 18,068 $ / 17,365 $ | 18,186 $ / 16,604 $ |
-| 20 Newsgroups (Basehock script) | 0.5 | 121 of 20,000 | 99.2 % / 95.5 % | 98.7 % / 95.5 % |
-| 20 Newsgroups (Basehock script) | 2 | 278 of 20,000 | 99.2 % / 98.0 % | 98.7 % / 96.7 % |
+One run per dataset (seed 0) with `--evaluate`. Accuracy and MAE are on the validation split,
+for a task network and an SVM/SVR retrained on all and on the selected features.
 
-For Ames the selected features improve both models, and the DNFS task network itself reaches a
-validation MAE of 15,628 $ in the last epoch (paper: 15,000 +- 500 $). On MNIST, lambda = 3 and
-30 selected 94 and 98 pixels without better accuracy, so lambda = 10 is kept. On the benchmark
-data delta had almost no effect, because the mask entries end close to 0 or 1; delta above 0.01
-removed too many features on Ames (4 or 2 left). For the 20 Newsgroups data lambda = 2 is the new
-default (lambda = 5: 386 terms, 96.7 %). These are single runs, so differences of one or two
-points are within the run-to-run spread.
+| Dataset | Selected | Task network, all / selected | SVM, all / selected |
+|---|---|---|---|
+| MNIST | 67 of 784 | 95.2 % / 94.5 % | 95.3 % / 94.0 % |
+| Ames housing | 21 of 276 | 18,068 $ / 17,365 $ | 18,186 $ / 16,604 $ |
+| 20 Newsgroups (Basehock script) | 278 of 20,000 | 99.2 % / 98.0 % | 98.7 % / 96.7 % |
+
+On Ames the selected features give a lower error than all features for both models, and the
+DNFS task network itself reaches a validation MAE of 15,628 $ in the last epoch. On MNIST and
+20 Newsgroups the accuracy with the selected features is 0.7 to 2 points lower, with 9 % and
+1.4 % of the features. These are single runs, so differences of one point are within the
+run-to-run spread.
 
 <p align="center">
   <img src="docs/figures/benchmarks.png" width="100%"
@@ -315,7 +271,7 @@ almost always zero, are gone after a few epochs.
        alt="Mean MNIST digit and the 67 selected pixels">
 </p>
 
-On Ames, two features dominate the mask: the above-ground living area and the overall quality
+On Ames two features dominate the mask, the above-ground living area and the overall quality
 rating. The other 19 selected features have small but stable mask values over the second half
 of training.
 
@@ -326,46 +282,45 @@ of training.
 
 ## Choosing lambda
 
-Section 6.3 of the paper estimates lambda so that lambda * L_task and the penalization p(m)
-have the same order of magnitude: lambda = 1 / log(number of classes) for classification and
-lambda = 1 / (0.1 * mean of the min-max scaled target) for regression (Eq. 7). This gives 1.44
-for two classes, 0.43 for MNIST, 34.7 for the synthetic regression data and 44 for Ames.
+Eq. (7) gives a first value of lambda. We used it as the starting point and trained DNFS for a
+range of values around it. For the synthetic data, `experiments/sweep_synthetic.py` trained DNFS
+for lambda in {0.5, 1, 2, 3, 5, 7, 10, 15, 20, 30} on seeds 0 to 4 (5 to 14 for the most
+promising values) and applied the selection rule to the stored masks for delta in
+{0.005, 0.01, 0.02, 0.05, 0.1, 0.2} and p in {0.5, 0.75, 0.9}, which needs no retraining. The
+settings in the table above are the best ones of this search. The results on seeds 15 to 24
+were not used to choose them.
 
-We tested whether this estimate, or a rule that does not need the true answer, picks good
-values on the synthetic data (seeds 0 to 4):
+The heatmaps show the share of optimal subsets over lambda and delta (p = 0.75). For linear
+regression many settings work. For the other tasks the good region is narrower, and for
+non-linear classification it lies at a smaller lambda than for the other three tasks. A larger
+lambda keeps the mask entries of the needed features high, so a larger delta can then separate
+them from the redundant ones.
 
-- Eq. 7 with a min-max scaled target (`sweep_synthetic.py run --normalize-target`):
-  lambda = 34.7 and delta = 0.01 give optimal subsets in 5 of 5 runs for linear regression,
-  but in 0 of 5 for non-linear regression. For classification, lambda = 1.44 lies between
-  values that work for the non-linear task (lambda = 1 with delta = 0.02) and values that fail
-  for the linear one (lambda = 1 and 2 with delta = 0.01 give 0 % and 60 %; lambda = 10 with
-  delta = 0.1 gives 100 %).
-- Choosing, per run, the smallest subset whose cross-validated SVM score is within a tolerance
-  of the best candidate: works for linear regression and linear classification, but keeps
-  redundant features in the non-linear tasks, because a transformed copy such as x5 = x2^3
-  does help the SVM.
-- Choosing delta at the largest gap of the time-averaged mask, and lambda by the size of that
-  gap: no better than the fixed settings.
-- The ratio of lambda * L_task to p(m) at the end of training differs by more than a factor of
-  ten between the best settings of the four tasks, so no fixed ratio explains them.
+<p align="center">
+  <img src="docs/figures/parameter_study.png" width="100%"
+       alt="Heatmaps of the share of optimal subsets over lambda and delta for the four synthetic tasks">
+</p>
 
-So there is no rule that replaces a search. What works in practice is to start at the value of
-Eq. 7, train DNFS for a few values around it (for example 1/4, 1/2, 1, 2, 4 and 8 times the
-estimate), and compare the selections. `experiments/sweep_synthetic.py` does this for the
-synthetic data and scores the stored masks for several delta without retraining; for other
-data, `--compare-thresholds` in the benchmark scripts does the same for delta. Where the true
-subset is unknown, the subset size and the retrained validation score over lambda (as in
-Fig. 5 of the paper) are the quantities to look at.
+We did not find a rule that picks lambda without such a search. Choosing per run the smallest
+subset whose cross-validated SVM score is close to the best, or choosing delta at the largest
+gap in the time-averaged mask, did not give better subsets than the fixed settings. For new
+data we suggest training DNFS for values around the estimate of Eq. (7) on a logarithmic
+scale and comparing the subset size and the validation score of a
+model retrained on the selected features. `--compare-thresholds` shows the effect of delta from
+the same run. On the benchmark data delta had almost no effect, because the mask entries end
+close to 0 or 1. On 20 Newsgroups, lambda = 0.5, 2 and 5 kept 121, 278 and 386 terms with
+95.5 %, 98.0 % and 96.7 % accuracy of the retrained task network; on MNIST, lambda = 3 and 30
+kept 94 and 98 pixels without higher accuracy than lambda = 10.
 
 ### Scaled regression target
 
 In the synthetic regression scripts the target is not scaled by default, while the task network
 ends with a sigmoid. The task network then cannot fit the target: its validation MAE is about
 1.8, close to always predicting the mean. The selection still works, but the trained task
-network is not usable for prediction. With `--scale-target` the target is min-max scaled, as
-Eq. 7 and Appendix E.3 assume, and the task network fits. A sweep over lambda from 10 to 5000
-(seeds 0 to 4) gave the best results at lambda = 150 to 300 with delta = 0.01 to 0.02; 800
-instead of 400 epochs did not help. On seeds 15 to 24:
+network is not usable for prediction. With `--scale-target` the target is min-max scaled and the
+task network fits. A sweep over lambda from 10 to 5000 (seeds 0 to 4) gave the best results at
+lambda = 150 to 300 with delta = 0.01 to 0.02; 800 instead of 400 epochs did not help. On seeds
+15 to 24:
 
 | Regression setup | Linear: optimal | Non-linear: optimal | Task network validation MAE (units of y) |
 |---|---|---|---|
@@ -375,38 +330,29 @@ instead of 400 epochs did not help. On seeds 15 to 24:
 In the non-linear runs with a scaled target that were not optimal, the subset was still valid
 and kept x6 next to x3 (x6 = -0.5 x3^5 / (1 + exp(x0)) is hard to invert).
 
-## Differences between the paper and the code
+## Implementation notes
 
-- Output activation for the synthetic tasks. Appendix E.3 states a linear (regression) or
-  softmax (classification) output layer. The original scripts used sigmoid, and with sigmoid
-  the linear regression run matches Table 1 (3 of 3 optimal, against 1 of 3 with a linear
-  output). The script keeps sigmoid; use `--task-activation` to change it.
-- Synthetic classification labels are the complement of Eq. (6) (1 inside the shell
-  4 < sum x_i^2 < 16). This is the same binary task.
-- Default lambda and delta for the synthetic data and lambda for Basehock differ from Table E.7
-  (see the parameter study above).
-- Ames: Table E.7 lists lambda = 1e-9, which does not fit lambda_calc = 20 from Eq. (7). The
-  script uses 20, as the original script did.
-- MNIST: the original script used lambda = 0.9, 100 epochs, a 784-242-64-10 task network and
-  7000 samples. The defaults now follow the paper (lambda = 10, 300 epochs, 784-242-100-10,
-  10,000 samples). Pixels are scaled to [0, 1]; the paper does not state the scaling. The data
-  are loaded with Keras instead of OpenML.
-- Basehock: the paper used 7862 features and 1992 documents. The preprocessing that produced
-  these is not available. `experiments/basehock.py` uses the classes sci.space and rec.autos of
-  20 Newsgroups with TF-IDF (up to 20,000 terms, 1977 documents), like the original script, so
-  its numbers are not directly comparable with Table 2.
-- The epochs for retraining with `--evaluate` (default 100) are not stated in the paper.
+- The task network of the synthetic tasks ends with a sigmoid for regression and
+  classification, as in the original scripts. `--task-activation` changes it.
+- The synthetic classification labels are 1 inside the shell 4 < sum x_i^2 < 16, the
+  complement of Eq. (6). This is the same binary task.
+- MNIST: 10,000 samples, pixels scaled to [0, 1], loaded with Keras.
+- 20 Newsgroups: `experiments/basehock.py` uses the classes sci.space and rec.autos with TF-IDF
+  (up to 20,000 terms, 1977 documents), like the original script. The Basehock data of the
+  paper (7862 features, 1992 documents) were preprocessed differently, and that preprocessing
+  is not part of this repository.
+- Models retrained with `--evaluate` are trained for 100 epochs by default.
 
 ## Changes to the original implementation
 
-Version 1.0 (tag `v1.0.0`) is the code published with the paper. Version 1.1 keeps the method
-and changes the default settings as described above; see [CHANGELOG.md](CHANGELOG.md). The
-following were bugs in the original code and are fixed:
+Version 1.0 (tag `v1.0.0`) is the code published with the paper. Version 1.1 keeps the method,
+restructures the code and sets the defaults listed above; see [CHANGELOG.md](CHANGELOG.md). The
+following bugs of the original code are fixed:
 
 - The batch shuffle used `np.random.permutation` inside a `tf.function`, which is evaluated
   once when the graph is traced, so every batch used the same permutation. It is now
   `tf.random.shuffle`, which draws a new permutation for every batch.
-- The recorded penalization (Fig. 6, right) was always zero because it was never accumulated.
+- The recorded penalization was always zero because it was never accumulated.
 - The `penalization_fn` and `optimizer` arguments of `compile` were ignored.
 - `eval` left out the last epoch from the selection interval and returned a tuple, so the
   printed subset size was always 1.

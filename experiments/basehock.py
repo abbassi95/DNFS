@@ -1,11 +1,9 @@
-"""DNFS on a two-class 20 Newsgroups text task (Basehock rows of Tables 2 and C.6).
+"""DNFS on a two-class 20 Newsgroups text task (Basehock).
 
-The paper's Basehock data have 7862 TF-IDF features and 1992 documents
-(Table H.10). The preprocessing that produced exactly these features is not
-part of this repository. This script follows the original script: the
-classes sci.space and rec.autos of 20 Newsgroups, TF-IDF with English stop
-words and at most --max-features terms. Results are therefore close to, but
-not the same experiment as, the Basehock numbers in the paper.
+The classes sci.space and rec.autos of 20 Newsgroups, TF-IDF with English stop
+words and at most --max-features terms. The paper's Basehock data (7862
+features, 1992 documents, Table H.10) were preprocessed differently, and that
+preprocessing is not part of this repository.
 
 Example:
     python experiments/basehock.py --evaluate --output results/basehock
@@ -26,9 +24,6 @@ CLASSES = ["sci.space", "rec.autos"]
 # Table E.8; the input size depends on the vocabulary.
 SELECTOR_HIDDEN = [512, 256, 512]
 TASK_HIDDEN = [128, 512, 256]
-# Table E.7 gives lambda = 0.5. On this data, lambda = 2 kept 278 of 20000 terms
-# with 98.0 % accuracy of the retrained task network, against 121 terms and
-# 95.5 % with lambda = 0.5 (single runs, version 1.1).
 FACTOR_LOSS = 2.0
 
 

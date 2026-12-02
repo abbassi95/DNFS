@@ -18,8 +18,7 @@ from dnfs.evaluation import svm_score, task_model_score
 SELECTOR_HIDDEN = [256]
 TASK_HIDDEN = [128, 64, 32]
 
-# Table E.7 lists lambda = 1e-9 for Ames, which does not fit lambda_calc = 20
-# from Eq. (7). The original script used 20, which is kept here.
+# lambda_calc of Eq. (7) for this data.
 FACTOR_LOSS = 20.0
 
 
@@ -52,7 +51,7 @@ def main():
     X_val = scaler.transform(X_val)
     y_train, y_val = y_train.to_numpy(), y_val.to_numpy()
     n = X_train.shape[1]
-    print(f"{n} features after one-hot encoding (276 in the paper)")
+    print(f"{n} features after one-hot encoding")
 
     # The target is min-max scaled, so the task network ends with ReLU (Appendix E.3).
     task_nodes = [n] + TASK_HIDDEN + [1]

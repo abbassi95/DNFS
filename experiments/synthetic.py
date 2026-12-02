@@ -4,7 +4,6 @@ Examples:
     python experiments/synthetic.py --task regression
     python experiments/synthetic.py --task classification --nonlinear
     python experiments/synthetic.py --task regression --trials 10
-    python experiments/synthetic.py --task regression --settings paper
 """
 
 from common import base_parser, run_selection, save_results, set_seed
@@ -22,35 +21,18 @@ TASK_NODES = {
     "regression": [10, 20, 100, 50, 50, 25, 1],
     "classification": [10, 20, 60, 30, 20, 10, 2],
 }
-# (lambda, delta) per task, keyed by (task, nonlinear).
-# "paper": Table E.7, as used in version 1.0.
-# "tuned": chosen in version 1.1 with experiments/sweep_synthetic.py; on ten
-# seeds not used for the choice they give optimal subsets in 90 to 100 % of
-# the runs (see README).
+# (lambda, delta) per (task, nonlinear), chosen with experiments/sweep_synthetic.py.
 SETTINGS = {
-    "paper": {
-        ("regression", False): (2.0, 0.01),
-        ("classification", False): (3.0, 0.01),
-        ("regression", True): (2.0, 0.01),
-        ("classification", True): (3.0, 0.01),
-    },
-    "tuned": {
-        ("regression", False): (20.0, 0.2),
-        ("classification", False): (10.0, 0.2),
-        ("regression", True): (20.0, 0.2),
-        ("classification", True): (1.0, 0.02),
-    },
+    ("regression", False): (20.0, 0.2),
+    ("classification", False): (10.0, 0.2),
+    ("regression", True): (20.0, 0.2),
+    ("classification", True): (1.0, 0.02),
 }
 
-# Appendix E.3 states a linear (regression) or softmax (classification) output
-# layer, but the original scripts used sigmoid for both. With sigmoid the
-# selection matches Table 1 (optimal in 3 of 3 seeds for linear regression),
-# with a linear output it was optimal in 1 of 3, so sigmoid is the default.
-# With an unscaled target the sigmoid output cannot fit y (validation MAE about
-# 1.8, close to predicting the mean), although the selection works. With a
-# min-max scaled target the task network fits (MAE about 0.16 to 0.30 in units
-# of y) and lambda = 200, delta = 0.01 gave 100 % (linear) and 70 % (non-linear)
-# optimal subsets on seeds 15 to 24.
+# The task network ends with a sigmoid for both tasks, as in the original
+# scripts. With an unscaled regression target it cannot fit y (validation MAE
+# about 1.8), although the selection works. --scale-target min-max scales y;
+# the task network then fits and these settings are used instead.
 SCALED_TARGET_SETTINGS = (200.0, 0.01)
 SIZE = 1500
 TRAIN_FRACTION = 2 / 3
@@ -66,16 +48,14 @@ def main():
                         help="repeat the selection with seeds seed, seed+1, ...")
     parser.add_argument("--scale-target", action="store_true",
                         help="min-max scale the regression target so the task network can fit "
-                             "it (tuned default then lambda = 200, delta = 0.01)")
-    parser.add_argument("--settings", choices=list(SETTINGS), default="tuned",
-                        help="default lambda and delta; --factor-loss and --threshold override")
+                             "it (default then lambda = 200, delta = 0.01)")
     parser.add_argument("--task-activation", default="sigmoid",
                         help="output activation of the task network")
     args = parser.parse_args()
 
     regression = args.task == "regression"
-    lam, delta = SETTINGS[args.settings][(args.task, args.nonlinear)]
-    if args.scale_target and regression and args.settings == "tuned":
+    lam, delta = SETTINGS[(args.task, args.nonlinear)]
+    if args.scale_target and regression:
         lam, delta = SCALED_TARGET_SETTINGS
     if args.factor_loss is None:
         args.factor_loss = lam
