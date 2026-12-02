@@ -29,6 +29,15 @@ On the benchmark data the paper settings were kept for MNIST and Ames. For the 2
 accuracy of the retrained task network, against 121 terms and 95.5 % (single runs). See the
 README for all benchmark runs.
 
+### Choice of lambda
+
+The estimate of Eq. 7 was checked on the synthetic data. It is good for linear regression with a
+scaled target but not for the other tasks, and two rules that need no ground truth (smallest
+subset within a validation tolerance, largest gap in the mask) did not do better. The README
+section "Choosing lambda" describes these tests and the recommended search around the Eq. 7
+estimate. `sweep_synthetic.py` gained `--normalize-target` and now stores the full training
+history.
+
 ### Fixes
 
 - New permutation for every batch (`np.random.permutation` inside `tf.function` was fixed at

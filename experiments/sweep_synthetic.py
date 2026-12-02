@@ -49,6 +49,8 @@ def run(args):
         df = generate_data(linear=not nonlinear, classification=not regression, size=SIZE)
         X = df[FEATURES].to_numpy(np.float32)
         y = df["y"].to_numpy(np.float32) if regression else to_categorical(df["y"].to_numpy())
+        if regression and args.normalize_target:
+            y = (y - y.min()) / (y.max() - y.min())
         n = int(TRAIN_FRACTION * SIZE)
 
         tf.keras.utils.set_random_seed(seed)
@@ -59,8 +61,7 @@ def run(args):
                          metric="mae" if regression else "categorical_accuracy")
         history = selector.fit(args.epochs, X[:n], y[:n], validation_data=(X[n:], y[n:]),
                                verbose=0)
-        np.savez(path, masks=history["masks"], val_metric=history["val_metric"],
-                 epochs_run=selector.epochs_run)
+        np.savez(path, epochs_run=selector.epochs_run, **history)
         print(f"{path.name}: done", flush=True)
 
 
@@ -116,6 +117,8 @@ def main():
     p_run.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4])
     p_run.add_argument("--epochs", type=int, default=400)
     p_run.add_argument("--task-activation", default="sigmoid")
+    p_run.add_argument("--normalize-target", action="store_true",
+                       help="min-max scale the regression target (assumed by Eq. 7)")
     p_run.add_argument("--threads", type=int, default=0, help="TensorFlow threads, 0 = all")
     p_run.add_argument("--output", type=Path, default=DEFAULT_DIR)
 

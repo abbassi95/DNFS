@@ -167,6 +167,46 @@ removed too many features on Ames (4 or 2 left). For the 20 Newsgroups data lamb
 default (lambda = 5: 386 terms, 96.7 %). These are single runs, so differences of one or two
 points are within the run-to-run spread.
 
+## Choosing lambda
+
+Section 6.3 of the paper estimates lambda so that lambda * L_task and the penalization p(m)
+have the same order of magnitude: lambda = 1 / log(number of classes) for classification and
+lambda = 1 / (0.1 * mean of the min-max scaled target) for regression (Eq. 7). This gives 1.44
+for two classes, 0.43 for MNIST, 34.7 for the synthetic regression data and 44 for Ames.
+
+We tested whether this estimate, or a rule that does not need the true answer, picks good
+values on the synthetic data (seeds 0 to 4):
+
+- Eq. 7 with a min-max scaled target (`sweep_synthetic.py run --normalize-target`):
+  lambda = 34.7 and delta = 0.01 give optimal subsets in 5 of 5 runs for linear regression,
+  but in 0 of 5 for non-linear regression. For classification, lambda = 1.44 lies between
+  values that work for the non-linear task (lambda = 1 with delta = 0.02) and values that fail
+  for the linear one (lambda = 1 and 2 with delta = 0.01 give 0 % and 60 %; lambda = 10 with
+  delta = 0.1 gives 100 %).
+- Choosing, per run, the smallest subset whose cross-validated SVM score is within a tolerance
+  of the best candidate: works for linear regression and linear classification, but keeps
+  redundant features in the non-linear tasks, because a transformed copy such as x5 = x2^3
+  does help the SVM.
+- Choosing delta at the largest gap of the time-averaged mask, and lambda by the size of that
+  gap: no better than the fixed settings.
+- The ratio of lambda * L_task to p(m) at the end of training differs by more than a factor of
+  ten between the best settings of the four tasks, so no fixed ratio explains them.
+
+So there is no rule that replaces a search. What works in practice is to start at the value of
+Eq. 7, train DNFS for a few values around it (for example 1/4, 1/2, 1, 2, 4 and 8 times the
+estimate), and compare the selections. `experiments/sweep_synthetic.py` does this for the
+synthetic data and scores the stored masks for several delta without retraining; for other
+data, `--compare-thresholds` in the benchmark scripts does the same for delta. Where the true
+subset is unknown, the subset size and the retrained validation score over lambda (as in
+Fig. 5 of the paper) are the quantities to look at.
+
+One more observation: in the synthetic regression scripts the target is not scaled, while the
+task network ends with a sigmoid. Its training loss stays near the variance of the target,
+so the task network itself does not fit the data, although the selection works (with the
+version 1.1 settings, 100 % optimal subsets). With a scaled target the task network fits, and
+the best non-linear result in our runs was 60 % optimal (lambda = 300, delta = 0.05). Use a
+scaled target if the trained task network is needed for prediction.
+
 ## Differences between the paper and the code
 
 - Output activation for the synthetic tasks. Appendix E.3 states a linear (regression) or
