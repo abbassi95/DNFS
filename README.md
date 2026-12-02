@@ -44,14 +44,14 @@ and becomes in effect a global weight per feature. The task network sees only th
 $m \odot x$ ($\odot$ is the element-wise product) and is trained on the task loss
 
 $$
-L_T = l\big(\Pi(m \odot x),\, y\big), \tag{1}
+L_T = l\big(\Pi(m \odot x),\, y\big) \qquad \text{(1)}
 $$
 
 where $l$ is the mean squared error for regression and the cross-entropy for classification.
 After one optimizer step of $\Pi$ on $L_T$, the selection network takes one step on
 
 $$
-L_S = \lambda\, L_T + p(m), \qquad p(m) = \frac{1}{B d} \sum_{b=1}^{B} \sum_{i=1}^{d} m_{bi} . \tag{2}
+L_S = \lambda\, L_T + p(m), \qquad p(m) = \frac{1}{B d} \sum_{b=1}^{B} \sum_{i=1}^{d} m_{bi} \qquad \text{(2)}
 $$
 
 The penalization $p(m)$ pushes mask entries towards zero, and $\lambda L_T$ keeps those
@@ -68,10 +68,10 @@ Per batch, the training loop (Algorithm 1 of the paper) is:
 The mask averaged over all samples of an epoch is recorded after every epoch. Let $m_i^{(e)}$
 be this average for feature $i$ in epoch $e$, $E$ the number of epochs, and
 $W = \{\lfloor (E-1)/2 \rfloor, \dots, E-1\}$ the second half of training. Feature $i$ is
-selected if
+selected (Section 6.5) if
 
 $$
-\frac{1}{|W|} \sum_{e \in W} \mathbf{1}\big[m_i^{(e)} > \delta\big] > p , \tag{Sec. 6.5}
+\frac{1}{|W|} \sum_{e \in W} \mathbf{1}\big[m_i^{(e)} > \delta\big] > p
 $$
 
 with a threshold $\delta$ (0.01 in the paper) and a fraction $p = 0.75$. The number of selected
@@ -87,7 +87,7 @@ same order of magnitude:
 $$
 \lambda_\text{calc} = \frac{1}{\log |C|} \ \text{(classification, } |C| \text{ classes)},
 \qquad
-\lambda_\text{calc} = \frac{1}{0.1\, \bar{y}} \ \text{(regression)}, \tag{7}
+\lambda_\text{calc} = \frac{1}{0.1\, \bar{y}} \ \text{(regression)} \qquad \text{(7)}
 $$
 
 where $\bar{y}$ is the mean of the target after min-max scaling to $[0, 1]$. The section
@@ -112,11 +112,11 @@ the complement, which is the same binary task.
 
 $$
 y = -2 \sin x_0 + \max(x_1, 0) + x_2 + e^{-x_3} + \varepsilon, \qquad
-\varepsilon \sim \mathcal{N}(0, 0.1^2), \tag{5}
+\varepsilon \sim \mathcal{N}(0, 0.1^2) \qquad \text{(5)}
 $$
 
 $$
-y = \mathbf{1}\Big[\, 4 < \textstyle\sum_{j=0}^{3} x_j^2 < 16 \,\Big]. \tag{6}
+y = \mathbf{1}\Big[\, 4 < \textstyle\sum_{j=0}^{3} x_j^2 < 16 \,\Big] \qquad \text{(6)}
 $$
 
 So $x_4$ and $x_9$ are noise, and each of the pairs $(x_0, x_7)$, $(x_1, x_8)$, $(x_2, x_5)$,
