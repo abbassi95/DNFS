@@ -38,6 +38,12 @@ section "Choosing lambda" describes these tests and the recommended search aroun
 estimate. `sweep_synthetic.py` gained `--normalize-target` and now stores the full training
 history.
 
+The synthetic regression scripts never scaled the target, so the sigmoid output of the task
+network could not fit it (validation MAE about 1.8). `experiments/synthetic.py --scale-target`
+scales it; with lambda = 200 and delta = 0.01 the task network fits (MAE 0.16 to 0.30) and the
+selection is optimal in 100 % (linear) and 70 % (non-linear) of ten held-out runs, against
+100 % and 90 % without scaling.
+
 ### Fixes
 
 - New permutation for every batch (`np.random.permutation` inside `tf.function` was fixed at

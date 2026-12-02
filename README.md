@@ -200,12 +200,23 @@ data, `--compare-thresholds` in the benchmark scripts does the same for delta. W
 subset is unknown, the subset size and the retrained validation score over lambda (as in
 Fig. 5 of the paper) are the quantities to look at.
 
-One more observation: in the synthetic regression scripts the target is not scaled, while the
-task network ends with a sigmoid. Its training loss stays near the variance of the target,
-so the task network itself does not fit the data, although the selection works (with the
-version 1.1 settings, 100 % optimal subsets). With a scaled target the task network fits, and
-the best non-linear result in our runs was 60 % optimal (lambda = 300, delta = 0.05). Use a
-scaled target if the trained task network is needed for prediction.
+### Scaled regression target
+
+In the synthetic regression scripts the target is not scaled by default, while the task network
+ends with a sigmoid. The task network then cannot fit the target: its validation MAE is about
+1.8, close to always predicting the mean. The selection still works, but the trained task
+network is not usable for prediction. With `--scale-target` the target is min-max scaled, as
+Eq. 7 and Appendix E.3 assume, and the task network fits. A sweep over lambda from 10 to 5000
+(seeds 0 to 4) gave the best results at lambda = 150 to 300 with delta = 0.01 to 0.02; 800
+instead of 400 epochs did not help. On seeds 15 to 24:
+
+| Regression setup | Linear: optimal | Non-linear: optimal | Task network validation MAE (units of y) |
+|---|---|---|---|
+| Unscaled target, lambda = 20, delta = 0.2 (default) | 100 % | 90 % | 1.8 |
+| Scaled target, lambda = 200, delta = 0.01 (`--scale-target`) | 100 % | 70 % | 0.16 (linear), 0.30 (non-linear) |
+
+In the non-linear runs with a scaled target that were not optimal, the subset was still valid
+and kept x6 next to x3 (x6 = -0.5 x3^5 / (1 + exp(x0)) is hard to invert).
 
 ## Differences between the paper and the code
 

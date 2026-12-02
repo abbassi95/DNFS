@@ -46,6 +46,12 @@ SETTINGS = {
 # layer, but the original scripts used sigmoid for both. With sigmoid the
 # selection matches Table 1 (optimal in 3 of 3 seeds for linear regression),
 # with a linear output it was optimal in 1 of 3, so sigmoid is the default.
+# With an unscaled target the sigmoid output cannot fit y (validation MAE about
+# 1.8, close to predicting the mean), although the selection works. With a
+# min-max scaled target the task network fits (MAE about 0.16 to 0.30 in units
+# of y) and lambda = 200, delta = 0.01 gave 100 % (linear) and 70 % (non-linear)
+# optimal subsets on seeds 15 to 24.
+SCALED_TARGET_SETTINGS = (200.0, 0.01)
 SIZE = 1500
 TRAIN_FRACTION = 2 / 3
 
@@ -58,6 +64,9 @@ def main():
     parser.add_argument("--data-seed", type=int, default=40, help="seed of the data generator")
     parser.add_argument("--trials", type=int, default=1,
                         help="repeat the selection with seeds seed, seed+1, ...")
+    parser.add_argument("--scale-target", action="store_true",
+                        help="min-max scale the regression target so the task network can fit "
+                             "it (tuned default then lambda = 200, delta = 0.01)")
     parser.add_argument("--settings", choices=list(SETTINGS), default="tuned",
                         help="default lambda and delta; --factor-loss and --threshold override")
     parser.add_argument("--task-activation", default="sigmoid",
@@ -66,6 +75,8 @@ def main():
 
     regression = args.task == "regression"
     lam, delta = SETTINGS[args.settings][(args.task, args.nonlinear)]
+    if args.scale_target and regression and args.settings == "tuned":
+        lam, delta = SCALED_TARGET_SETTINGS
     if args.factor_loss is None:
         args.factor_loss = lam
     if args.threshold is None:
@@ -76,6 +87,8 @@ def main():
                        size=SIZE, seed=args.data_seed)
     X = df[FEATURES].to_numpy(dtype=np.float32)
     y = df["y"].to_numpy(dtype=np.float32) if regression else to_categorical(df["y"].to_numpy())
+    if regression and args.scale_target:
+        y = (y - y.min()) / (y.max() - y.min())
     n_train = int(TRAIN_FRACTION * SIZE)
     X_train, X_val, y_train, y_val = X[:n_train], X[n_train:], y[:n_train], y[n_train:]
 
