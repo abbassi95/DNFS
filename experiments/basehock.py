@@ -11,7 +11,7 @@ Example:
     python experiments/basehock.py --evaluate --output results/basehock
 """
 
-from common import base_parser, run_selection, save_results, set_seed
+from common import base_parser, compare_thresholds, run_selection, save_results, set_seed
 
 import numpy as np
 from sklearn.datasets import fetch_20newsgroups
@@ -26,10 +26,15 @@ CLASSES = ["sci.space", "rec.autos"]
 # Table E.8; the input size depends on the vocabulary.
 SELECTOR_HIDDEN = [512, 256, 512]
 TASK_HIDDEN = [128, 512, 256]
+# Table E.7 gives lambda = 0.5. On this data, lambda = 2 kept 278 of 20000 terms
+# with 98.0 % accuracy of the retrained task network, against 121 terms and
+# 95.5 % with lambda = 0.5 (single runs, version 1.1).
+FACTOR_LOSS = 2.0
 
 
 def main():
-    parser = base_parser(__doc__.splitlines()[0], epochs=200, factor_loss=0.5, batch_size=64)
+    parser = base_parser(__doc__.splitlines()[0], epochs=200, factor_loss=FACTOR_LOSS,
+                         batch_size=64)
     parser.add_argument("--max-features", type=int, default=20000)
     parser.add_argument("--data-dir", default=None, help="scikit-learn data cache")
     args = parser.parse_args()
@@ -59,15 +64,20 @@ def main():
     summary = {"args": vars(args), "selected": selected.tolist(), "terms": words,
                "n_selected": len(selected)}
 
-    if args.evaluate and len(selected) > 0:
-        for name, features in [("all", None), ("selected", selected)]:
-            summary[f"task_model_accuracy_{name}"] = task_model_score(
+    def score(features):
+        return {
+            "task_model_accuracy": task_model_score(
                 task_nodes, X_train, y_train, X_val, y_val, features,
                 task_activation="softmax", regression=False,
-                epochs=args.eval_epochs, batch_size=args.batch_size)
-            summary[f"svm_accuracy_{name}"] = svm_score(X_train, l_train, X_val, l_val,
-                                                        features, regression=False)
-        print({k: v for k, v in summary.items() if "accuracy" in k})
+                epochs=args.eval_epochs, batch_size=args.batch_size),
+            "svm_accuracy": svm_score(X_train, l_train, X_val, l_val, features,
+                                      regression=False),
+        }
+
+    if args.evaluate:
+        summary["all_features"] = score(None)
+        print(f"All features: {summary['all_features']}")
+    summary["thresholds"] = compare_thresholds(selector, args, score)
 
     save_results(args.output, history, summary)
 

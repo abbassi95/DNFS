@@ -4,7 +4,8 @@ Example:
     python experiments/ames.py --evaluate --output results/ames
 """
 
-from common import REPO_ROOT, base_parser, run_selection, save_results, set_seed
+from common import (REPO_ROOT, base_parser, compare_thresholds, run_selection, save_results,
+                    set_seed)
 
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -67,15 +68,20 @@ def main():
     summary = {"args": vars(args), "selected": selected.tolist(), "names": names,
                "n_selected": len(selected)}
 
-    if args.evaluate and len(selected) > 0:
-        for name, features in [("all", None), ("selected", selected)]:
-            summary[f"task_model_mae_{name}"] = scale * task_model_score(
+    def score(features):
+        return {
+            "task_model_mae": scale * task_model_score(
                 task_nodes, X_train, y_train, X_val, y_val, features,
                 task_activation="relu", regression=True,
-                epochs=args.eval_epochs, batch_size=args.batch_size)
-            summary[f"svm_mae_{name}"] = scale * svm_score(X_train, y_train, X_val, y_val,
-                                                           features, regression=True)
-        print({k: round(v) for k, v in summary.items() if "mae" in k})
+                epochs=args.eval_epochs, batch_size=args.batch_size),
+            "svm_mae": scale * svm_score(X_train, y_train, X_val, y_val, features,
+                                         regression=True),
+        }
+
+    if args.evaluate:
+        summary["all_features"] = score(None)
+        print(f"All features: {summary['all_features']}")
+    summary["thresholds"] = compare_thresholds(selector, args, score)
 
     save_results(args.output, history, summary)
 

@@ -4,11 +4,11 @@ Example:
     python experiments/mnist.py --evaluate --output results/mnist
 """
 
-from common import base_parser, run_selection, save_results, set_seed
+from common import base_parser, compare_thresholds, run_selection, save_results, set_seed
 
 import numpy as np
-from sklearn.datasets import fetch_openml
 from sklearn.model_selection import train_test_split
+from tensorflow import keras
 from tensorflow.keras.utils import to_categorical
 
 from dnfs import FeatureSelector
@@ -23,17 +23,17 @@ def main():
     parser = base_parser(__doc__.splitlines()[0], epochs=300, factor_loss=10.0, batch_size=64)
     parser.add_argument("--n-samples", type=int, default=10000,
                         help="random subset of the 70000 MNIST images")
-    parser.add_argument("--data-dir", default=None, help="scikit-learn data cache")
     args = parser.parse_args()
     set_seed(args.seed)
 
-    # The liac-arff parser avoids a failure of the pandas parser with pandas 3.
-    mnist = fetch_openml("mnist_784", version=1, as_frame=False, parser="liac-arff",
-                         data_home=args.data_dir)
+    # All 70000 images (Keras keeps a copy in ~/.keras/datasets).
+    (x_a, y_a), (x_b, y_b) = keras.datasets.mnist.load_data()
+    images = np.concatenate([x_a, x_b]).reshape(-1, 784)
+    targets = np.concatenate([y_a, y_b])
     rng = np.random.default_rng(args.seed)
-    idx = rng.choice(len(mnist.target), args.n_samples, replace=False)
-    X = mnist.data[idx].astype(np.float32) / 255.0
-    labels = mnist.target[idx].astype(int)
+    idx = rng.choice(len(targets), args.n_samples, replace=False)
+    X = images[idx].astype(np.float32) / 255.0
+    labels = targets[idx].astype(int)
 
     X_train, X_val, l_train, l_val = train_test_split(X, labels, test_size=0.2,
                                                       random_state=42)
@@ -47,15 +47,20 @@ def main():
     summary = {"args": vars(args), "selected": selected.tolist(),
                "n_selected": len(selected)}
 
-    if args.evaluate and len(selected) > 0:
-        for name, features in [("all", None), ("selected", selected)]:
-            summary[f"task_model_accuracy_{name}"] = task_model_score(
+    def score(features):
+        return {
+            "task_model_accuracy": task_model_score(
                 TASK_NODES, X_train, y_train, X_val, y_val, features,
                 task_activation="softmax", regression=False,
-                epochs=args.eval_epochs, batch_size=args.batch_size)
-            summary[f"svm_accuracy_{name}"] = svm_score(X_train, l_train, X_val, l_val,
-                                                        features, regression=False)
-        print({k: v for k, v in summary.items() if "accuracy" in k})
+                epochs=args.eval_epochs, batch_size=args.batch_size),
+            "svm_accuracy": svm_score(X_train, l_train, X_val, l_val, features,
+                                      regression=False),
+        }
+
+    if args.evaluate:
+        summary["all_features"] = score(None)
+        print(f"All features: {summary['all_features']}")
+    summary["thresholds"] = compare_thresholds(selector, args, score)
 
     save_results(args.output, history, summary)
 

@@ -1,0 +1,55 @@
+# Changelog
+
+## 1.1.0 (2026-12)
+
+The DNFS method is unchanged. This release fixes bugs in the original code, restructures the
+repository and adds a parameter study on the synthetic data.
+
+### Selection settings for the synthetic data
+
+With the settings of Table E.7 (lambda = 2 or 3, delta = 0.01) the original and the refactored
+code reproduce Table 1 only for linear regression. A sweep over lambda (0.5 to 30), delta (0.005
+to 0.2) and p (0.5 to 0.9) with `experiments/sweep_synthetic.py` showed that a larger lambda
+together with a larger threshold delta separates the redundant features much more reliably.
+The new defaults of `experiments/synthetic.py` are
+
+| Task | lambda | delta |
+|---|---|---|
+| Regression, linear and non-linear | 20 | 0.2 |
+| Classification, linear | 10 | 0.2 |
+| Classification, non-linear | 1 | 0.02 |
+
+On ten seeds that were not used to choose them (seeds 15 to 24), the share of optimal subsets
+rose from 100/60/20/0 % to 100/90/90/90 % for linear regression, linear classification,
+non-linear regression and non-linear classification. The settings of version 1.0 remain
+available with `--settings paper`.
+
+On the benchmark data the paper settings were kept for MNIST and Ames. For the 20 Newsgroups
+(Basehock) script the default lambda is now 2 instead of 0.5: 278 of 20,000 terms and 98.0 %
+accuracy of the retrained task network, against 121 terms and 95.5 % (single runs). See the
+README for all benchmark runs.
+
+### Fixes
+
+- New permutation for every batch (`np.random.permutation` inside `tf.function` was fixed at
+  trace time).
+- The penalization history was always zero; it is now recorded.
+- `penalization_fn` and `optimizer` arguments of `compile` are used.
+- The selection interval includes the last epoch; `eval` returns an index array.
+- Classification, MNIST, Basehock and Ames scripts run again (typo, missing one-hot encoding,
+  commented-out training, fixed local path).
+- Works with TensorFlow 2.9 to 2.22 (Keras 2 and 3) and pandas 2 and 3.
+
+### Other changes
+
+- Package `dnfs/` with `FeatureSelector`, `select_features`, synthetic data and retraining
+  helpers; command-line scripts in `experiments/`.
+- `--evaluate` retrains a task network and an SVM/SVR on all and on the selected features
+  (Table 2, Table C.6); `--compare-thresholds` reports several values of delta from one run.
+- MNIST is loaded with `keras.datasets.mnist` instead of OpenML.
+- Unit tests, GitHub Actions, lean `requirements.txt`, pinned `requirements-paper.txt`,
+  `pyproject.toml`, MIT license, `CITATION.cff`.
+
+## 1.0.0 (2025)
+
+Code as published with the paper (tag `v1.0.0`).

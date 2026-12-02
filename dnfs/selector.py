@@ -40,6 +40,21 @@ def build_mlp(nodes, output_activation=None, dropout=None):
     return keras.Model(inputs=inputs, outputs=outputs)
 
 
+def select_features(masks, epochs_run, threshold=0.01, p=0.75, window_size=None):
+    """Return the indices of features selected from recorded masks (Section 6.5).
+
+    ``masks`` has shape (num_features, epochs). A feature is selected if its
+    mask entry exceeds ``threshold`` in more than a fraction ``p`` of the
+    epochs from ``window_size`` (default: half of the epochs run) to the
+    last epoch run.
+    """
+    if window_size is None:
+        window_size = int((epochs_run - 1) * 0.5)
+    min_count = int(p * (epochs_run - window_size))
+    counts = np.sum(masks[:, window_size:epochs_run] > threshold, axis=1)
+    return np.flatnonzero(counts > min_count)
+
+
 class FeatureSelector:
     """Task network and selection network trained jointly.
 
@@ -267,13 +282,8 @@ class FeatureSelector:
         """
         if threshold is not None:
             self.threshold = threshold
-        if window_size is None:
-            window_size = int(self.last_epoch * 0.5)
-
-        epochs_in_window = self.epochs_run - window_size
-        min_count = int(p * epochs_in_window)
-        counts = np.sum(self.masks[:, window_size:self.epochs_run] > self.threshold, axis=1)
-        self.selected_features = np.flatnonzero(counts > min_count)
+        self.selected_features = select_features(self.masks, self.epochs_run, self.threshold,
+                                                 p=p, window_size=window_size)
         return self.selected_features
 
     def get_mask(self):

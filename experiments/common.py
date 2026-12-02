@@ -28,6 +28,9 @@ def base_parser(description, epochs, factor_loss, batch_size):
     parser.add_argument("--batch-size", type=int, default=batch_size)
     parser.add_argument("--threshold", type=float, default=0.01,
                         help="delta in Section 6.5")
+    parser.add_argument("--compare-thresholds", type=float, nargs="+", default=[],
+                        help="also report the selection for these values of delta "
+                             "(from the same training run)")
     parser.add_argument("--p", type=float, default=0.75,
                         help="fraction of epochs a feature must be selected in")
     parser.add_argument("--early-stopping", type=int, nargs=2, metavar=("PATIENCE", "WINDOW"),
@@ -63,6 +66,26 @@ def run_selection(selector, args, X_train, y_train, X_val, y_val, regression):
                            validation_data=(X_val, y_val), verbose=args.verbose)
     selected = selector.eval(p=args.p)
     return history, selected
+
+
+def compare_thresholds(selector, args, score=None):
+    """Selection (and optionally scores) for --threshold and --compare-thresholds.
+
+    ``score`` maps an array of feature indices to a dict of metrics; it is
+    only called with --evaluate. Returns {delta: {...}}.
+    """
+    from dnfs import select_features
+
+    results = {}
+    for delta in dict.fromkeys([args.threshold] + list(args.compare_thresholds)):
+        selected = select_features(selector.masks, selector.epochs_run, delta, p=args.p)
+        entry = {"n_selected": len(selected), "selected": selected.tolist()}
+        if score is not None and args.evaluate and len(selected) > 0:
+            entry.update(score(selected))
+        results[delta] = entry
+        metrics = {k: v for k, v in entry.items() if k != "selected"}
+        print(f"delta = {delta:g}: {metrics}")
+    return results
 
 
 def save_results(output, history, summary):

@@ -4,6 +4,7 @@ Examples:
     python experiments/synthetic.py --task regression
     python experiments/synthetic.py --task classification --nonlinear
     python experiments/synthetic.py --task regression --trials 10
+    python experiments/synthetic.py --task regression --settings paper
 """
 
 from common import base_parser, run_selection, save_results, set_seed
@@ -21,7 +22,25 @@ TASK_NODES = {
     "regression": [10, 20, 100, 50, 50, 25, 1],
     "classification": [10, 20, 60, 30, 20, 10, 2],
 }
-FACTOR_LOSS = {"regression": 2.0, "classification": 3.0}  # Table E.7
+# (lambda, delta) per task, keyed by (task, nonlinear).
+# "paper": Table E.7, as used in version 1.0.
+# "tuned": chosen in version 1.1 with experiments/sweep_synthetic.py; on ten
+# seeds not used for the choice they give optimal subsets in 90 to 100 % of
+# the runs (see README).
+SETTINGS = {
+    "paper": {
+        ("regression", False): (2.0, 0.01),
+        ("classification", False): (3.0, 0.01),
+        ("regression", True): (2.0, 0.01),
+        ("classification", True): (3.0, 0.01),
+    },
+    "tuned": {
+        ("regression", False): (20.0, 0.2),
+        ("classification", False): (10.0, 0.2),
+        ("regression", True): (20.0, 0.2),
+        ("classification", True): (1.0, 0.02),
+    },
+}
 
 # Appendix E.3 states a linear (regression) or softmax (classification) output
 # layer, but the original scripts used sigmoid for both. With sigmoid the
@@ -33,18 +52,24 @@ TRAIN_FRACTION = 2 / 3
 
 def main():
     parser = base_parser(__doc__.splitlines()[0], epochs=400, factor_loss=None, batch_size=32)
+    parser.set_defaults(threshold=None)
     parser.add_argument("--task", choices=["regression", "classification"], default="regression")
     parser.add_argument("--nonlinear", action="store_true", help="use Eq. (4) instead of Eq. (3)")
     parser.add_argument("--data-seed", type=int, default=40, help="seed of the data generator")
     parser.add_argument("--trials", type=int, default=1,
                         help="repeat the selection with seeds seed, seed+1, ...")
+    parser.add_argument("--settings", choices=list(SETTINGS), default="tuned",
+                        help="default lambda and delta; --factor-loss and --threshold override")
     parser.add_argument("--task-activation", default="sigmoid",
                         help="output activation of the task network")
     args = parser.parse_args()
 
     regression = args.task == "regression"
+    lam, delta = SETTINGS[args.settings][(args.task, args.nonlinear)]
     if args.factor_loss is None:
-        args.factor_loss = FACTOR_LOSS[args.task]
+        args.factor_loss = lam
+    if args.threshold is None:
+        args.threshold = delta
     activation = args.task_activation
 
     df = generate_data(linear=not args.nonlinear, classification=not regression,

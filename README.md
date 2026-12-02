@@ -78,26 +78,34 @@ selection network uses dropout 0.5 after each hidden layer.
 
 ## Reproducing the experiments
 
-Each script uses the settings of Tables E.7 and E.8 by default; all of them can be changed on
-the command line (`--help`). `--evaluate` additionally retrains a task network and an RBF
-SVM/SVR (C = 1, epsilon = 0.01) on all features and on the selected ones, as in Table 2 and
-Table C.6. `--output DIR` saves the training history and a JSON summary.
+All settings can be changed on the command line (`--help`). `--evaluate` additionally retrains
+a task network and an RBF SVM/SVR (C = 1, epsilon = 0.01) on all features and on the selected
+ones, as in Table 2 and Table C.6. `--compare-thresholds 0.05 0.1` reports the selection for
+further values of delta from the same training run. `--output DIR` saves the training history
+and a JSON summary.
 
-| Experiment | Command | Epochs | lambda | Batch |
-|---|---|---|---|---|
-| Synthetic regression | `python experiments/synthetic.py --task regression` | 400 | 2 | 32 |
-| Synthetic classification | `python experiments/synthetic.py --task classification` | 400 | 3 | 32 |
-| Non-linear variants | add `--nonlinear` | 400 | 2 / 3 | 32 |
-| MNIST | `python experiments/mnist.py` | 300 | 10 | 64 |
-| Ames housing | `python experiments/ames.py` | 600 | 20 | 32 |
-| Basehock (20 Newsgroups) | `python experiments/basehock.py` | 200 | 0.5 | 64 |
+| Experiment | Command | Epochs | lambda | delta | Batch |
+|---|---|---|---|---|---|
+| Synthetic regression | `python experiments/synthetic.py --task regression` | 400 | 20 | 0.2 | 32 |
+| Synthetic classification | `python experiments/synthetic.py --task classification` | 400 | 10 | 0.2 | 32 |
+| Non-linear regression | add `--nonlinear` | 400 | 20 | 0.2 | 32 |
+| Non-linear classification | add `--nonlinear` | 400 | 1 | 0.02 | 32 |
+| MNIST | `python experiments/mnist.py` | 300 | 10 | 0.01 | 64 |
+| Ames housing | `python experiments/ames.py` | 600 | 20 | 0.01 | 32 |
+| Basehock (20 Newsgroups) | `python experiments/basehock.py` | 200 | 2 | 0.01 | 64 |
+
+The values for the synthetic data and for Basehock differ from Table E.7. They come from the
+parameter study of version 1.1 described below; `python experiments/synthetic.py --settings
+paper` and `python experiments/basehock.py --factor-loss 0.5` use the values of the paper.
+The selection fraction is p = 0.75 everywhere.
 
 The synthetic script accepts `--trials N` to repeat the selection with N seeds and report the
-share of valid and optimal subsets (Definitions 1 to 3 of the paper). MNIST and the 20
-Newsgroups data are downloaded by scikit-learn on first use. The Ames data are included in
+share of valid and optimal subsets (Definitions 1 to 3 of the paper). MNIST is downloaded by
+Keras and the 20 Newsgroups data by scikit-learn on first use. The Ames data are included in
 `data/AmesHousing.csv` (De Cock, 2011).
 
-On a laptop CPU, one synthetic run takes about one minute.
+On a 16-core CPU, one synthetic run takes about one minute, MNIST and Ames about 8 minutes,
+and Basehock with 20,000 terms 9 to 17 minutes.
 
 ## Results reported in the paper
 
@@ -119,22 +127,45 @@ Benchmark data (Table 2). Baseline: task network trained on all features.
 | Ames housing (276 features) | 17,000 +- 300 $ MAE | 15,000 +- 500 $ | 20 +- 3 |
 | Basehock (7862 features) | 96 % accuracy | 95 % | 53 +- 4 |
 
-## Checks of this version of the code
+## Parameter study and results of version 1.1
 
-The code was refactored in 2026 (see the commit history). Three-seed runs with TensorFlow 2.9
-and the default settings gave:
+With the settings of Table E.7 (lambda = 2 or 3, delta = 0.01), both the original code and
+version 1.1 reproduce Table 1 only for linear regression. To find better settings,
+`experiments/sweep_synthetic.py` trained DNFS for lambda in {0.5, 1, 2, 3, 5, 7, 10, 15, 20, 30}
+on seeds 0 to 4 (and 5 to 14 for the most promising values) and applied the selection rule to
+the stored masks for delta in {0.005, 0.01, 0.02, 0.05, 0.1, 0.2} and p in {0.5, 0.75, 0.9}.
+A larger lambda keeps the mask entries of the relevant features higher, and a larger delta then
+removes the redundant features that the paper settings kept. Non-linear classification is the
+exception and works best with a small lambda and delta = 0.02.
 
-- Linear regression: optimal subset in 3 of 3 runs, as in Table 1.
-- Linear classification: valid subset in 1 of 3 runs, optimal in 0 of 3.
-- Non-linear regression: valid in 3 of 3 runs, always with 5 features (x2 and x5 both kept),
-  optimal in 0 of 3.
+The table compares both settings on ten new seeds (15 to 24) that were not used to choose them.
+TensorFlow 2.9, sigmoid output, 400 epochs.
 
-The original scripts, run unchanged apart from a typo fix, gave the same picture (optimal in 1
-of 3 classification runs and 0 of 3 non-linear regression runs). The settings used for these
-rows of Table 1 therefore seem to differ from the defaults listed in Table E.7.
-For Ames, the preprocessing gives the same 276 features as the paper, and the SVR on all
-features reaches a validation MAE of 18,186 $ (Table C.6: 18,191 $). The full MNIST, Ames and
-Basehock selections were not rerun for this check.
+| Task | Table E.7 settings: valid / optimal / size | Version 1.1 settings: valid / optimal / size |
+|---|---|---|
+| Regression, linear | 100 % / 100 % / 4.0 +- 0.0 | 100 % / 100 % / 4.0 +- 0.0 |
+| Classification, linear | 60 % / 60 % / 3.5 +- 1.0 | 90 % / 90 % / 3.9 +- 0.3 |
+| Regression, non-linear | 100 % / 20 % / 4.8 +- 0.4 | 100 % / 90 % / 4.1 +- 0.3 |
+| Classification, non-linear | 40 % / 0 % / 7.9 +- 1.5 | 100 % / 90 % / 4.1 +- 0.3 |
+
+The benchmark data were run once each (seed 0) with `--evaluate`. Accuracy and MAE are on the
+validation split, for a task network and an SVM/SVR retrained on all and on the selected
+features.
+
+| Dataset | lambda | Selected | Task network, all / selected | SVM, all / selected |
+|---|---|---|---|---|
+| MNIST | 10 | 67 of 784 | 95.2 % / 94.5 % | 95.3 % / 94.0 % |
+| Ames housing | 20 | 21 of 276 | 18,068 $ / 17,365 $ | 18,186 $ / 16,604 $ |
+| 20 Newsgroups (Basehock script) | 0.5 | 121 of 20,000 | 99.2 % / 95.5 % | 98.7 % / 95.5 % |
+| 20 Newsgroups (Basehock script) | 2 | 278 of 20,000 | 99.2 % / 98.0 % | 98.7 % / 96.7 % |
+
+For Ames the selected features improve both models, and the DNFS task network itself reaches a
+validation MAE of 15,628 $ in the last epoch (paper: 15,000 +- 500 $). On MNIST, lambda = 3 and
+30 selected 94 and 98 pixels without better accuracy, so lambda = 10 is kept. On the benchmark
+data delta had almost no effect, because the mask entries end close to 0 or 1; delta above 0.01
+removed too many features on Ames (4 or 2 left). For the 20 Newsgroups data lambda = 2 is the new
+default (lambda = 5: 386 terms, 96.7 %). These are single runs, so differences of one or two
+points are within the run-to-run spread.
 
 ## Differences between the paper and the code
 
@@ -144,11 +175,14 @@ Basehock selections were not rerun for this check.
   output). The script keeps sigmoid; use `--task-activation` to change it.
 - Synthetic classification labels are the complement of Eq. (6) (1 inside the shell
   4 < sum x_i^2 < 16). This is the same binary task.
+- Default lambda and delta for the synthetic data and lambda for Basehock differ from Table E.7
+  (see the parameter study above).
 - Ames: Table E.7 lists lambda = 1e-9, which does not fit lambda_calc = 20 from Eq. (7). The
   script uses 20, as the original script did.
 - MNIST: the original script used lambda = 0.9, 100 epochs, a 784-242-64-10 task network and
   7000 samples. The defaults now follow the paper (lambda = 10, 300 epochs, 784-242-100-10,
-  10,000 samples). Pixels are scaled to [0, 1]; the paper does not state the scaling.
+  10,000 samples). Pixels are scaled to [0, 1]; the paper does not state the scaling. The data
+  are loaded with Keras instead of OpenML.
 - Basehock: the paper used 7862 features and 1992 documents. The preprocessing that produced
   these is not available. `experiments/basehock.py` uses the classes sci.space and rec.autos of
   20 Newsgroups with TF-IDF (up to 20,000 terms, 1977 documents), like the original script, so
@@ -157,7 +191,9 @@ Basehock selections were not rerun for this check.
 
 ## Changes to the original implementation
 
-The method is unchanged. The following were bugs in the original code and are fixed:
+Version 1.0 (tag `v1.0.0`) is the code published with the paper. Version 1.1 keeps the method
+and changes the default settings as described above; see [CHANGELOG.md](CHANGELOG.md). The
+following were bugs in the original code and are fixed:
 
 - The batch shuffle used `np.random.permutation` inside a `tf.function`, which is evaluated
   once when the graph is traced, so every batch used the same permutation. It is now
@@ -178,7 +214,7 @@ dnfs/
   selector.py      FeatureSelector (Algorithm 1) and the MLP builder
   synthetic.py     synthetic datasets (Eqs. 3 to 6) and the valid/optimal checks
   evaluation.py    retraining on selected features (task network, SVM/SVR)
-experiments/       one script per dataset, settings from Tables E.7 and E.8
+experiments/       one script per dataset, and sweep_synthetic.py for the parameter study
 tests/             unit tests (pytest)
 data/              Ames housing data
 paper/             accepted manuscript
