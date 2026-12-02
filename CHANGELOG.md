@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+
+- The README explains the method with the equations of the paper (losses, training loop,
+  selection rule, estimate of lambda, synthetic data and Definitions 1 to 3).
+- Figures and animations from real runs: the mask during training on the synthetic data and on
+  MNIST, the parameter study, the comparison of the old and new settings on held-out seeds,
+  the number of selected features per epoch, and the benchmark results.
+- `docs/make_figures.py` makes all figures from the stored results in `docs/data`, without
+  training.
+
 ## 1.1.0 (2026-12)
 
 The DNFS method is unchanged. This release fixes bugs in the original code, restructures the

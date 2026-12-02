@@ -1,0 +1,112 @@
+{
+ "selected": [
+  0,
+  2,
+  3,
+  4,
+  5,
+  8,
+  11,
+  15,
+  16,
+  23,
+  26,
+  31,
+  40,
+  48,
+  64,
+  77,
+  87,
+  158,
+  171,
+  267,
+  274
+ ],
+ "names": [
+  "MS SubClass",
+  "Lot Area",
+  "Overall Qual",
+  "Overall Cond",
+  "Year Built",
+  "BsmtFin SF 1",
+  "Total Bsmt SF",
+  "Gr Liv Area",
+  "Bsmt Full Bath",
+  "Fireplaces",
+  "Garage Area",
+  "Screen Porch",
+  "MS Zoning_RL",
+  "Land Contour_HLS",
+  "Neighborhood_Crawfor",
+  "Neighborhood_NridgHt",
+  "Condition 1_Norm",
+  "Mas Vnr Type_Stone",
+  "Bsmt Qual_Ex",
+  "Sale Type_New",
+  "Sale Condition_Normal"
+ ],
+ "n_selected": 21,
+ "all_features": {
+  "task_model_mae": 18067.803278220817,
+  "svm_mae": 18186.45655586704
+ },
+ "thresholds": {
+  "0.01": {
+   "n_selected": 21,
+   "selected": [
+    0,
+    2,
+    3,
+    4,
+    5,
+    8,
+    11,
+    15,
+    16,
+    23,
+    26,
+    31,
+    40,
+    48,
+    64,
+    77,
+    87,
+    158,
+    171,
+    267,
+    274
+   ],
+   "task_model_mae": 17364.605621349066,
+   "svm_mae": 16603.86851400121
+  },
+  "0.05": {
+   "n_selected": 4,
+   "selected": [
+    2,
+    3,
+    11,
+    15
+   ],
+   "task_model_mae": 20665.603724192828,
+   "svm_mae": 19863.782425180863
+  },
+  "0.1": {
+   "n_selected": 2,
+   "selected": [
+    3,
+    15
+   ],
+   "task_model_mae": 24752.500563886017,
+   "svm_mae": 24939.538531190097
+  },
+  "0.2": {
+   "n_selected": 2,
+   "selected": [
+    3,
+    15
+   ],
+   "task_model_mae": 176862.46339204907,
+   "svm_mae": 24939.538531190097
+  }
+ }
+}

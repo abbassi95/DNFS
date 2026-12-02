@@ -12,21 +12,124 @@ Code for the paper
 The accepted manuscript is in [paper/accepted_manuscript.pdf](paper/accepted_manuscript.pdf).
 The published version is open access under the DOI above.
 
+<p align="center">
+  <img src="docs/figures/synthetic_masks.gif" width="760"
+       alt="Mask values of the ten synthetic features over 400 training epochs for the four synthetic tasks">
+</p>
+
+The animation shows the mask of DNFS during training on the four synthetic datasets of the
+paper (seed 15, settings of version 1.1). Blue bars are the independent features x0 to x3,
+orange bars the features x5 to x8 that are functions of them, and gray bars the noise features
+x4 and x9. In every task the mask ends with four features above the threshold, one from each
+redundant pair and no noise feature. This is an optimal subset in the sense of Definition 3.
+
 ## Method
 
-DNFS trains two multilayer perceptrons together. The selection network receives a shuffled
-batch and outputs a mask m in [0, 1]^d (sigmoid output, one entry per feature). Because the
-input is shuffled, the mask cannot depend on the individual sample and becomes a global mask.
-The mask multiplies the unshuffled batch, and the task network takes one optimizer step on the
-masked data. The selection network is then updated to minimise
+<p align="center">
+  <img src="docs/figures/method.png" width="760" alt="Schematic of the two networks of DNFS">
+</p>
 
-    L_selection = lambda * L_task + p(m)
+DNFS trains two multilayer perceptrons together: a task network $\Pi$ that solves the
+prediction task, and a selection network $\Gamma$ that decides which features $\Pi$ may use.
+For a batch $x \in \mathbb{R}^{B \times d}$ with targets $y$, let $x'$ be the same batch with
+its rows in random order. The selection network maps $x'$ to a mask
 
-where L_task is the loss of the updated task network (MSE or cross-entropy) and p(m) is the
-mean of the mask. The single hyperparameter lambda sets how strongly feature use is penalised;
-Section 6.3 of the paper gives an estimate for it. After training, a feature counts as selected
-if its mask entry is above delta = 0.01 in more than p = 75 % of the epochs in the second half
-of training (Section 6.5). The number of selected features is not set in advance.
+$$
+m = \Gamma(x') \in [0, 1]^{B \times d},
+$$
+
+with a sigmoid output layer, one entry per sample and feature. Row $i$ of the mask is computed
+from a different sample than row $i$ of $x$, so the mask cannot encode the individual sample
+and becomes in effect a global weight per feature. The task network sees only the masked batch
+$m \odot x$ ($\odot$ is the element-wise product) and is trained on the task loss
+
+$$
+L_T = l\big(\Pi(m \odot x),\, y\big), \tag{1}
+$$
+
+where $l$ is the mean squared error for regression and the cross-entropy for classification.
+After one optimizer step of $\Pi$ on $L_T$, the selection network takes one step on
+
+$$
+L_S = \lambda\, L_T + p(m), \qquad p(m) = \frac{1}{B d} \sum_{b=1}^{B} \sum_{i=1}^{d} m_{bi} . \tag{2}
+$$
+
+The penalization $p(m)$ pushes mask entries towards zero, and $\lambda L_T$ keeps those
+features that the task network needs. The factor $\lambda > 0$ is the only hyperparameter of
+the method. A small $\lambda$ makes the penalization dominate and removes features until the
+task loss rises; a large $\lambda$ keeps more features.
+
+Per batch, the training loop (Algorithm 1 of the paper) is:
+
+1. shuffle the rows of $x$ to get $x'$ and compute $m = \Gamma(x')$;
+2. update $\Pi$ with the gradient of $L_T$ with respect to its weights;
+3. compute $L_T$ again with the updated $\Pi$ and update $\Gamma$ with the gradient of $L_S$.
+
+The mask averaged over all samples of an epoch is recorded after every epoch. Let $m_i^{(e)}$
+be this average for feature $i$ in epoch $e$, $E$ the number of epochs, and
+$W = \{\lfloor (E-1)/2 \rfloor, \dots, E-1\}$ the second half of training. Feature $i$ is
+selected if
+
+$$
+\frac{1}{|W|} \sum_{e \in W} \mathbf{1}\big[m_i^{(e)} > \delta\big] > p , \tag{Sec. 6.5}
+$$
+
+with a threshold $\delta$ (0.01 in the paper) and a fraction $p = 0.75$. The number of selected
+features is not fixed in advance; it follows from $\lambda$. Counting over a window instead of
+taking the last epoch means that a mask entry which moves up and down around $\delta$ does not
+decide the selection by chance.
+
+### Estimate of lambda
+
+Section 6.3 of the paper chooses $\lambda$ so that $\lambda L_T$ and $p(m)$ start out of the
+same order of magnitude:
+
+$$
+\lambda_\text{calc} = \frac{1}{\log |C|} \ \text{(classification, } |C| \text{ classes)},
+\qquad
+\lambda_\text{calc} = \frac{1}{0.1\, \bar{y}} \ \text{(regression)}, \tag{7}
+$$
+
+where $\bar{y}$ is the mean of the target after min-max scaling to $[0, 1]$. The section
+[Choosing lambda](#choosing-lambda) below reports how well this estimate works in practice.
+
+### Synthetic data
+
+The synthetic datasets of Section 4.1 have ten features. Six are independent standard normal
+variables, $x_0, \dots, x_4, x_9 \sim \mathcal{N}(0, 1)$. Four are functions of the first four,
+either linear (Eq. 3) or non-linear (Eq. 4):
+
+| | Linear (Eq. 3) | Non-linear (Eq. 4) |
+|---|---|---|
+| $x_5$ | $6 x_2$ | $x_2^3$ |
+| $x_6$ | $-0.5\, x_3$ | $-0.5\, x_3^5 / (1 + e^{x_0})$ |
+| $x_7$ | $5 x_0$ | $5 \arctan x_0$ |
+| $x_8$ | $-2 x_1$ | $-2 \exp(x_1^3)$ |
+
+The regression target (Eq. 5) and the classification target (Eq. 6) depend on $x_0$ to $x_3$
+only. The classification labels below are the ones the code uses; Eq. (6) of the paper writes
+the complement, which is the same binary task.
+
+$$
+y = -2 \sin x_0 + \max(x_1, 0) + x_2 + e^{-x_3} + \varepsilon, \qquad
+\varepsilon \sim \mathcal{N}(0, 0.1^2), \tag{5}
+$$
+
+$$
+y = \mathbf{1}\Big[\, 4 < \textstyle\sum_{j=0}^{3} x_j^2 < 16 \,\Big]. \tag{6}
+$$
+
+So $x_4$ and $x_9$ are noise, and each of the pairs $(x_0, x_7)$, $(x_1, x_8)$, $(x_2, x_5)$,
+$(x_3, x_6)$ carries the same information, since each function is invertible. A selected subset
+$S$ is called
+
+- valid (Definition 1) if it contains at least one feature of each pair and neither $x_4$ nor
+  $x_9$;
+- minimal (Definition 2) if no valid subset is smaller, which here means $|S| = 4$;
+- optimal (Definition 3) if it is valid and minimal, that is, exactly one feature of each pair.
+
+There are $2^4 = 16$ optimal subsets. The tests in `tests/test_synthetic.py` check the
+generated data against Eqs. (3) to (6) and these definitions.
 
 ## Installation
 
@@ -148,6 +251,32 @@ TensorFlow 2.9, sigmoid output, 400 epochs.
 | Regression, non-linear | 100 % / 20 % / 4.8 +- 0.4 | 100 % / 90 % / 4.1 +- 0.3 |
 | Classification, non-linear | 40 % / 0 % / 7.9 +- 1.5 | 100 % / 90 % / 4.1 +- 0.3 |
 
+<p align="center">
+  <img src="docs/figures/heldout_comparison.png" width="620"
+       alt="Share of optimal subsets on seeds 15 to 24 for the settings of Table E.7 and of version 1.1">
+</p>
+
+The heatmaps show the share of optimal subsets on the seeds used for the search, for every
+combination of lambda and delta with p = 0.75. The outlined cells are the version 1.1 settings.
+For linear regression a wide range of settings works; for the other tasks the good region is
+narrow, and it lies at a different lambda for non-linear classification than for the rest.
+
+<p align="center">
+  <img src="docs/figures/parameter_study.png" width="100%"
+       alt="Heatmaps of the share of optimal subsets over lambda and delta for the four synthetic tasks">
+</p>
+
+The next figure shows how the selection develops during training (compare Fig. 6 of the
+paper). With the version 1.1 settings the number of features above delta ends at four in all
+tasks, after 50 epochs for non-linear classification and after 200 to 300 epochs for the
+others. With the Table E.7 settings non-linear classification keeps
+about eight features, and non-linear regression keeps one redundant feature in most runs.
+
+<p align="center">
+  <img src="docs/figures/convergence.png" width="100%"
+       alt="Number of features above the threshold per epoch, mean and range over ten seeds">
+</p>
+
 The benchmark data were run once each (seed 0) with `--evaluate`. Accuracy and MAE are on the
 validation split, for a task network and an SVM/SVR retrained on all and on the selected
 features.
@@ -166,6 +295,34 @@ data delta had almost no effect, because the mask entries end close to 0 or 1; d
 removed too many features on Ames (4 or 2 left). For the 20 Newsgroups data lambda = 2 is the new
 default (lambda = 5: 386 terms, 96.7 %). These are single runs, so differences of one or two
 points are within the run-to-run spread.
+
+<p align="center">
+  <img src="docs/figures/benchmarks.png" width="100%"
+       alt="Validation scores of a task network and an SVM retrained on all and on the selected features">
+</p>
+
+On MNIST the mask starts with all 784 pixels and shrinks to 67 within 250 epochs. The selected
+pixels lie in the center of the image, where the digits differ; the border pixels, which are
+almost always zero, are gone after a few epochs.
+
+<p align="center">
+  <img src="docs/figures/mnist_mask.gif" width="700"
+       alt="MNIST mask over 300 epochs and the number of pixels above the threshold">
+</p>
+
+<p align="center">
+  <img src="docs/figures/mnist_selected.png" width="520"
+       alt="Mean MNIST digit and the 67 selected pixels">
+</p>
+
+On Ames, two features dominate the mask: the above-ground living area and the overall quality
+rating. The other 19 selected features have small but stable mask values over the second half
+of training.
+
+<p align="center">
+  <img src="docs/figures/ames_features.png" width="560"
+       alt="The 21 features selected on the Ames housing data and their mean mask value">
+</p>
 
 ## Choosing lambda
 
@@ -266,6 +423,10 @@ dnfs/
   synthetic.py     synthetic datasets (Eqs. 3 to 6) and the valid/optimal checks
   evaluation.py    retraining on selected features (task network, SVM/SVR)
 experiments/       one script per dataset, and sweep_synthetic.py for the parameter study
+docs/
+  make_figures.py  makes the figures and animations of this README from docs/data
+  data/            mask histories and scores of the runs shown in the figures
+  figures/         the figures and animations
 tests/             unit tests (pytest)
 data/              Ames housing data
 paper/             accepted manuscript
