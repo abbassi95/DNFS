@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dnfs"
+version = "1.0.0"
+description = "Embedded feature selection using a dual-network architecture (DNFS)"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.9"
+authors = [
+    {name = "Abderrahim Abbassi"},
+    {name = "Arved Dörpinghaus"},
+    {name = "Niklas Römgens"},
+    {name = "Tanja Grießmann"},
+    {name = "Raimund Rolfes"},
+]
+dependencies = [
+    "tensorflow>=2.9",
+    "numpy",
+    "pandas",
+    "scikit-learn",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Paper = "https://doi.org/10.1016/j.mlwa.2025.100672"
+Source = "https://github.com/abbassi95/DNFS"
+
+[tool.setuptools]
+packages = ["dnfs"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,9 @@
+# Versions used for the paper. Requires Python 3.10 (TensorFlow 2.9 supports 3.7 to 3.10).
+tensorflow==2.9.0
+keras==2.9.0
+protobuf==3.19.6
+numpy==1.26.2
+pandas==2.2.3
+scikit-learn==1.6.1
+scipy==1.15.2
+pytest
