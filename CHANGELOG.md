@@ -7,6 +7,8 @@
 - Figures and animations of the results: the mask during training on the synthetic data and
   on MNIST, the parameter study, the number of selected features per epoch, and the benchmark
   results. `docs/make_figures.py` makes them from the stored results in `docs/data`.
+- `experiments/mnist.py --digits` restricts MNIST to some digits. The README shows the
+  selection for the digits 3 and 8.
 - `experiments/synthetic.py` no longer has the `--settings` option; lambda and delta are set
   with `--factor-loss` and `--threshold`.
 

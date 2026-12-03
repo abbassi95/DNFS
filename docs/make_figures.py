@@ -396,6 +396,75 @@ def mnist_figures():
     save(fig, "mnist_selected.png")
 
 
+def mnist_pair_figures(a=3, b=9):
+    """Selection on MNIST restricted to the digits a and b (lambda = 1.44)."""
+    name = f"mnist{a}{b}"
+    d = np.load(DATA / f"{name}_lambda1.44.npz")
+    s = load_json(f"{name}_lambda1.44_summary.json")
+    masks = d["masks"].astype(np.float32)
+    epochs = masks.shape[1]
+    selected = np.array(s["selected"])
+    diff = (d[f"mean{b}"] - d[f"mean{a}"]).reshape(28, 28)
+    lim = np.abs(diff).max()
+    acc_all = 100 * s["all_features"]["task_model_accuracy"]
+    acc_sel = 100 * s["thresholds"]["0.01"]["task_model_accuracy"]
+
+    def overlay(ax, sel, title):
+        ax.imshow(diff, cmap=DIV, vmin=-lim, vmax=lim, alpha=0.45)
+        rgba = np.zeros((784, 4))
+        rgba[sel] = matplotlib.colors.to_rgba(INK)
+        ax.imshow(rgba.reshape(28, 28, 4))
+        ax.set_title(title)
+        ax.axis("off")
+
+    fig, axes = plt.subplots(1, 4, figsize=(12.5, 3.6))
+    for ax, img, title in [(axes[0], d[f"mean{a}"], f"mean of all {a}s"),
+                           (axes[1], d[f"mean{b}"], f"mean of all {b}s")]:
+        ax.imshow(img.reshape(28, 28), cmap="Greys")
+        ax.set_title(title)
+        ax.axis("off")
+    axes[2].imshow(diff, cmap=DIV, vmin=-lim, vmax=lim)
+    axes[2].set_title(f"mean {b} minus mean {a}\n(red: darker in {b}s, blue: darker in {a}s)")
+    axes[2].axis("off")
+    overlay(axes[3], selected, f"{len(selected)} pixels selected by DNFS")
+    fig.suptitle(f"MNIST, {a} against {b} (lambda = 1.44): accuracy {acc_sel:.1f} % with the "
+                 f"selected pixels, {acc_all:.1f} % with all 784", fontsize=10.5)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    save(fig, f"{name}_selected.png")
+
+    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.6), gridspec_kw={"width_ratios": [1, 1.5]})
+    axes[0].imshow(diff, cmap=DIV, vmin=-lim, vmax=lim, alpha=0.45)
+    mask_im = axes[0].imshow(np.zeros((28, 28, 4)))
+    axes[0].axis("off")
+    axes[1].plot(np.arange(1, epochs + 1), d["num"], color=BLUE, lw=2)
+    marker, = axes[1].plot([1], [d["num"][0]], "o", color=BLUE, ms=8, mec="white", mew=2)
+    axes[1].set_yscale("log")
+    axes[1].set_yticks([10, 20, 50, 100, 200, 400, 784],
+                       ["10", "20", "50", "100", "200", "400", "784"])
+    axes[1].yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    axes[1].set_xlabel("epoch")
+    axes[1].set_ylabel(r"pixels with $m_i > 0.01$")
+    title = fig.suptitle("")
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    ink = np.array(matplotlib.colors.to_rgb(INK))
+    frames = list(range(40)) + list(range(40, epochs, 4)) + [epochs - 1] * 12
+
+    def update(e):
+        rgba = np.zeros((784, 4))
+        rgba[:, :3] = ink
+        rgba[:, 3] = np.clip(masks[:, e], 0, 1)
+        mask_im.set_data(rgba.reshape(28, 28, 4))
+        marker.set_data([e + 1], [d["num"][e]])
+        title.set_text(f"MNIST, {a} against {b}: mask after epoch {e + 1} of {epochs}, "
+                       f"{int(d['num'][e])} pixels above 0.01")
+        return []
+
+    anim = FuncAnimation(fig, update, frames=frames, blit=False)
+    anim.save(OUT / f"{name}_mask.gif", writer=PillowWriter(fps=12), dpi=90)
+    plt.close(fig)
+    print("wrote", OUT / f"{name}_mask.gif")
+
+
 def benchmarks():
     mn = load_json("mnist_lambda10_summary.json")
     am = load_json("ames_lambda20_summary.json")
@@ -458,4 +527,5 @@ if __name__ == "__main__":
     benchmarks()
     ames_features()
     mnist_figures()
+    mnist_pair_figures(3, 8)
     synthetic_animation()

@@ -190,6 +190,7 @@ the same training run. `--output DIR` saves the training history and a JSON summ
 | Non-linear regression | add `--nonlinear` | 400 | 20 | 0.2 | 32 |
 | Non-linear classification | add `--nonlinear` | 400 | 1 | 0.02 | 32 |
 | MNIST | `python experiments/mnist.py` | 300 | 10 | 0.01 | 64 |
+| MNIST, 3 against 8 | `python experiments/mnist.py --digits 3 8 --factor-loss 1.44` | 300 | 1.44 | 0.01 | 64 |
 | Ames housing | `python experiments/ames.py` | 600 | 20 | 0.01 | 32 |
 | 20 Newsgroups (Basehock) | `python experiments/basehock.py` | 200 | 2 | 0.01 | 64 |
 
@@ -269,6 +270,25 @@ almost always zero, are gone after a few epochs.
 <p align="center">
   <img src="docs/figures/mnist_selected.png" width="520"
        alt="Mean MNIST digit and the 67 selected pixels">
+</p>
+
+With ten classes the selected pixels are spread over the whole digit, because almost every
+region separates some pair of digits. The selection is easier to read for two classes. With only
+the digits 3 and 8 (13,966 images, 10,000 used, lambda = 1.44 from Eq. 7), DNFS keeps 18 pixels.
+A task network retrained on them reaches 97.6 % validation accuracy, against 99.3 % with all
+784 pixels. An 8 differs from a 3 mainly on the left side, where the 8 closes both of its loops
+and the 3 stays open. Fourteen of the 18 pixels lie on the left side of the lower loop, three on
+the left side of the upper loop, and one on the right edge. With lambda = 5 and 20 DNFS kept 22 and 30
+pixels in the same regions, with 98.3 % accuracy in both cases.
+
+<p align="center">
+  <img src="docs/figures/mnist38_mask.gif" width="700"
+       alt="Mask for the digits 3 and 8 over 300 epochs, drawn over the difference of the mean digits">
+</p>
+
+<p align="center">
+  <img src="docs/figures/mnist38_selected.png" width="100%"
+       alt="Mean 3, mean 8, their difference and the 18 selected pixels">
 </p>
 
 On Ames two features dominate the mask, the above-ground living area and the overall quality
