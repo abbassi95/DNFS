@@ -22,5 +22,6 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - run: pip install -r ${{ matrix.requirements }}
+      - run: pip install -r requirements-figures.txt
       - run: pip install --no-deps -e .
       - run: pytest -v

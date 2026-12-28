@@ -4,9 +4,14 @@
 
 - The README explains the method with the equations of the paper and opens with an animation
   of one training step, driven by a real run.
-- Figures and animations of the results: the mask during training on the synthetic data and
-  on MNIST, the parameter study, the number of selected features per epoch, and the benchmark
-  results. `docs/make_figures.py` makes them from the stored results in `docs/data`.
+- New figures and animations, made by the package `visualizations` from the stored results in
+  `docs/data` (`python -m visualizations.generate_all`). The method animation shows one training
+  step and all epochs of a recorded run. Static figures are also available as SVG and PDF.
+- `experiments/record_step.py` records the masks of one batch during training, and
+  `experiments/collect_seeds.py` collects MNIST runs with different seeds. The results of ten
+  seeds for the digits 3 and 8 are in `docs/data`.
+- Details moved from the README to `docs/experiments.md`, `docs/choosing_lambda.md` and
+  `docs/figures.md`. `docs/visual_upgrade_plan.md` lists corrections of the old texts.
 - `experiments/mnist.py --digits` restricts MNIST to some digits. The README shows the
   selection for the digits 3 and 8.
 - `experiments/synthetic.py` no longer has the `--settings` option; lambda and delta are set

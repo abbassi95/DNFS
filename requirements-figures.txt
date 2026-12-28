@@ -1,0 +1,5 @@
+# For python -m visualizations.generate_all. TensorFlow is not needed.
+matplotlib>=3.8
+numpy
+pillow
+imageio-ffmpeg
