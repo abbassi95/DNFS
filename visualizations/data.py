@@ -75,4 +75,5 @@ def scores(summary, metric):
 def percent(value, digits=1):
     """Format a share as percent, rounding half up (0.9525 gives 95.3)."""
     scale = 10 ** digits
-    return f"{np.floor(100 * scale * round(value, 6) + 0.5) / scale:.{digits}f} %"
+    scaled = round(100 * scale * round(float(value), 6), 6)
+    return f"{np.floor(scaled + 0.5) / scale:.{digits}f} %"
