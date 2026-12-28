@@ -50,14 +50,18 @@ def _render_frame(job):
     plt.close(fig)
 
 
-def render(factory, name, output=None, fps=30, gif_fps=15, gif_width=1100, width=1920,
-           mp4=True, workers=8, colors=96):
+def render(factory, name, output=None, fps=60, gif_fps=20, gif_width=1100, width=1920,
+           mp4=True, workers=8, colors=128):
     """Render a scene to GIF and MP4.
 
     ``factory`` returns an object with ``duration`` (seconds), ``size`` (inches) and
     ``draw(time)``, which returns the figure at that time. Frames are drawn at ``width`` pixels
     in parallel processes; the GIF is scaled down from them with one palette for all frames.
+    A GIF stores the time of a frame in hundredths of a second, so other rates than 10, 20, 25
+    or 50 frames per second would give frames of unequal length.
     """
+    if 100 % gif_fps or (mp4 and fps % gif_fps):
+        raise ValueError(f"{gif_fps} frames per second in the GIF do not fit 1/100 s or {fps}")
     output = Path(output or FIGURES)
     output.mkdir(parents=True, exist_ok=True)
     scene = factory()

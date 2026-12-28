@@ -22,6 +22,6 @@ version was not checked for the runs of which no masks are stored.
 
 The benchmark runs used seed 0. The run in `mnist38_lambda1.44.npz` is the one shown in the figures;
 seed 0 in `mnist38_lambda1.44_seeds0-9.npz` is a run with TensorFlow 2.9 and does not give the same
-pixels. The MNIST summaries for lambda = 3 and 30, the 3 against 8
+pixels. The MNIST summaries for lambda = 3 and 30, the 3 vs. 8
 summaries for lambda = 5 and 20, and the 20 Newsgroups summaries for lambda = 0.5 and 5 belong to
 the comparison in the figure `tradeoff`.

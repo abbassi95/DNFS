@@ -7,6 +7,7 @@
 - New figures and animations, made by the package `visualizations` from the stored results in
   `docs/data` (`python -m visualizations.generate_all`). The method animation shows one training
   step and all epochs of a recorded run. Static figures are also available as SVG and PDF.
+  Tests check the drawn text for clipping and overlaps and the numbers against the stored results.
 - `experiments/record_step.py` records the masks of one batch during training, and
   `experiments/collect_seeds.py` collects MNIST runs with different seeds. The results of ten
   seeds for the digits 3 and 8 are in `docs/data`.

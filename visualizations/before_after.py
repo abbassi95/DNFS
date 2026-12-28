@@ -9,9 +9,11 @@ from . import colors as c
 from .export import FIGURES
 from .typography import FONT_DIR
 
-FILES = ["method.gif", "synthetic_masks.gif", "convergence.png", "benchmarks.png",
-         "parameter_study.png", "mnist_mask.gif", "mnist_selected.png", "mnist38_mask.gif",
-         "mnist38_selected.png", "ames_features.png"]
+FILES = ["method.gif", "method.png", "graphical_abstract.png", "shuffling.png",
+         "synthetic_masks.gif", "convergence.png", "stability.png", "parameter_study.png",
+         "benchmarks.png", "tradeoff.png", "mnist_mask.gif", "mnist_selected.png",
+         "mnist38_mask.gif", "mnist38_selected.png", "training_dynamics.png",
+         "ames_features.png"]  # those missing in the old folder are left out
 GAP = 40
 
 
@@ -34,7 +36,7 @@ def main():
     font = ImageFont.truetype(str(FONT_DIR / "IBMPlexSans-SemiBold.ttf"), 22)
 
     rows = []
-    for name in FILES:
+    for name in [n for n in FILES if (args.old / n).exists()]:
         pair = [load(folder / name) for folder in (args.old, FIGURES)]
         rows.append((name, [im.resize((args.width, round(args.width * im.height / im.width)),
                                       Image.LANCZOS) for im in pair]))

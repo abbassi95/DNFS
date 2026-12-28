@@ -88,6 +88,7 @@ def path(ax, points, color=c.INACTIVE_LINE, lw=1.3, progress=1.0, dashed=False, 
         remaining -= length
     drawn = np.array(drawn)
     tip = drawn[-1].copy()
+    head = min(head, progress * lengths.sum())  # no head longer than the line drawn so far
     if np.hypot(*(drawn[-1] - drawn[-2])) > head:
         drawn[-1] = tip - 0.8 * head * direction
     ax.plot(*drawn.T, color=color, lw=lw, zorder=zorder, alpha=alpha, solid_capstyle="butt",
@@ -141,13 +142,11 @@ def network(ax, x, y, width, height, sizes, color, light, active=1.0, wave=None,
             linewidths=0.6, zorder=zorder + 1))
 
 
-def picture(ax, x, y, side, values, cmap, vmin=0.0, vmax=1.0, alpha=None, zorder=3, border=True):
-    """Draw a square image with sharp pixels, top left corner at (x, y)."""
+def picture(ax, x, y, side, values, cmap=None, vmin=0.0, vmax=1.0, zorder=3, border=True):
+    """Draw a square image, values or RGB colours, with its top left corner at (x, y)."""
     limits = ax.get_xlim(), ax.get_ylim()
-    big = np.kron(np.asarray(values, float), np.ones((16, 16)))
-    if alpha is not None:
-        alpha = np.kron(np.asarray(alpha, float), np.ones((16, 16)))
-    ax.imshow(big, cmap=cmap, vmin=vmin, vmax=vmax, alpha=alpha, interpolation="nearest",
+    big = np.asarray(values, float).repeat(16, axis=0).repeat(16, axis=1)
+    ax.imshow(big, cmap=cmap, vmin=vmin, vmax=vmax, interpolation="nearest",
               extent=(x, x + side, y - side, y), zorder=zorder, aspect="equal")
     ax.set_xlim(limits[0])
     ax.set_ylim(limits[1])

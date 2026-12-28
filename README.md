@@ -20,7 +20,7 @@ This is the code for the paper
 
 <p align="center">
   <img src="docs/figures/method.gif" width="100%"
-       alt="Animation of DNFS. The rows of a batch are shuffled, the selection network turns them into a mask, the mask multiplies the original batch, and the task network predicts the target. Two losses update the two networks. Over 400 epochs four of ten mask columns stay above the threshold.">
+       alt="Animation of DNFS. The rows of a batch are shuffled, the selection network turns them into a mask, and the mask multiplies the original batch row by row, so that row 1 meets the mask made from sample 4. The task network predicts the target, and two losses update the two networks. Over 400 epochs four of ten mask columns stay above the threshold.">
 </p>
 
 The animation shows a recorded run on synthetic data with ten features, first one training step
@@ -31,10 +31,10 @@ and then all 400 epochs ([MP4](docs/figures/method.mp4), diagram as
 
 | Data | Features kept | Validation score, all features | Validation score, selected |
 |---|---|---|---|
-| MNIST, digits 3 and 8 | 18 of 784 | 99.3 % | 97.6 % |
+| MNIST, 3 vs. 8 | 18 of 784 | 99.3 % | 97.6 % |
 | MNIST, ten digits | 67 of 784 | 95.3 % | 94.5 % |
 | 20 Newsgroups, two classes | 278 of 20,000 | 99.2 % | 98.0 % |
-| Ames housing | 21 of 276 | 18,068 $ | 17,365 $ |
+| Ames housing | 21 of 276 | 18,068 USD | 17,365 USD |
 
 Scores are the accuracy, and for Ames the mean absolute error, of a task network retrained on the
 given features. Each row is one run with the code of this repository. On synthetic data with known
@@ -62,7 +62,7 @@ weight per feature.
 
 <p align="center">
   <img src="docs/figures/shuffling.png" width="100%"
-       alt="Left: rows of the batch and the mask rows they are multiplied with, which come from other samples. Middle: the complete mask of 32 rows and ten features at epochs 1, 10, 50 and 400; the rows become equal and four columns remain. Right: the standard deviation over the rows falls from 0.26 to about 0.02.">
+       alt="Left: rows of the batch and the mask rows they are multiplied with, which come from other samples. Middle: the complete mask of 32 rows and ten features at epochs 1, 10 and 400; the rows become equal and four columns remain. Right: the standard deviation over the rows falls from about 0.26 to about 0.02, for selected and for other features.">
 </p>
 
 ## Installation
@@ -141,15 +141,15 @@ noise.
 
 <p align="center">
   <img src="docs/figures/synthetic_masks.gif" width="100%"
-       alt="Mask values of the ten synthetic features over 400 epochs for linear and non-linear regression and classification. At the end one feature of each of the four pairs is above the threshold.">
+       alt="Animation of the mask values of the ten synthetic features over 400 epochs, for linear and non-linear regression and classification. Stems show how far each value is above or below the threshold. At the end one feature of each of the four pairs is above it.">
 </p>
 
 | Task | Valid | Optimal | Subset size |
 |---|---|---|---|
-| Regression, linear | 100 % | 100 % | 4.0 +- 0.0 |
-| Classification, linear | 90 % | 90 % | 3.9 +- 0.3 |
-| Regression, non-linear | 100 % | 90 % | 4.1 +- 0.3 |
-| Classification, non-linear | 100 % | 90 % | 4.1 +- 0.3 |
+| Regression, linear | 100 % | 100 % | 4.0 ± 0.0 |
+| Classification, linear | 90 % | 90 % | 3.9 ± 0.3 |
+| Regression, non-linear | 100 % | 90 % | 4.1 ± 0.3 |
+| Classification, non-linear | 100 % | 90 % | 4.1 ± 0.3 |
 
 Ten runs per task (seeds 15 to 24), mean and standard deviation of the subset size. A valid subset
 has at least one feature of each pair and no noise. The definitions, the convergence over the
@@ -159,12 +159,12 @@ epochs and the stability over the seeds are in [docs/experiments.md](docs/experi
 
 <p align="center">
   <img src="docs/figures/benchmarks.png" width="100%"
-       alt="Left: 1.4 to 8.5 percent of the features are kept on four data sets. Right: validation accuracy and error of a task network and an SVM retrained on all and on the selected features.">
+       alt="One row per data set. Left: 67 of 784, 18 of 784, 278 of 20,000 and 21 of 276 features are kept, which is 1.4 to 8.5 percent. Right: validation accuracy or error of a task network and an SVM retrained on all and on the selected features.">
 </p>
 
 On Ames the selected features give a lower error than all features, for the task network and for
 the SVR. On the classification data the accuracy is 0.8 to 2 points lower. These are single runs.
-The paper reports 50 +- 2 features for MNIST, 20 +- 3 for Ames and 53 +- 4 for its version of the
+The paper reports 50 ± 2 features for MNIST, 20 ± 3 for Ames and 53 ± 4 for its version of the
 Basehock data.
 
 ## Interpretable feature selection: MNIST, 3 vs. 8
@@ -174,12 +174,12 @@ For images the selected features can be checked by eye. This experiment uses onl
 
 <p align="center">
   <img src="docs/figures/mnist38_mask.gif" width="100%"
-       alt="Animation of the mask for the digits 3 and 8 over 300 epochs. The number of pixels falls from 784 to 18, and the remaining pixels lie on the left side where an 8 has ink and a 3 has none.">
+       alt="Animation of the mask for the digits 3 and 8 over 300 epochs, under the outlines of the mean 3 and the mean 8. The number of pixels falls from 784 to 18, and most remaining pixels lie on the left side, where an 8 has ink and a 3 has none.">
 </p>
 
 <p align="center">
   <img src="docs/figures/mnist38_selected.png" width="100%"
-       alt="Mean 3, mean 8, their difference, the 18 selected pixels, the mean ink of both digits at these pixels, and the accuracy with 18 and with 784 pixels.">
+       alt="Mean 3 and mean 8, the 18 selected pixels numbered on the difference of the two, the accuracy with 18 and with 784 pixels, and the mean ink of both digits at every selected pixel.">
 </p>
 
 An 8 differs from a 3 mainly on the left side, where the 8 closes both loops and the 3 stays open.
@@ -198,14 +198,14 @@ $\delta$ and the scores for subsets of different size.
 
 ## Reproducing the results
 
-| Experiment | Command | Epochs | lambda | delta | Batch |
+| Experiment | Command | Epochs | λ | δ | Batch |
 |---|---|---|---|---|---|
 | Synthetic regression | `python experiments/synthetic.py --task regression` | 400 | 20 | 0.2 | 32 |
 | Synthetic classification | `python experiments/synthetic.py --task classification` | 400 | 10 | 0.2 | 32 |
 | Non-linear regression | `... --task regression --nonlinear` | 400 | 20 | 0.2 | 32 |
 | Non-linear classification | `... --task classification --nonlinear` | 400 | 1 | 0.02 | 32 |
 | MNIST | `python experiments/mnist.py` | 300 | 10 | 0.01 | 64 |
-| MNIST, 3 against 8 | `python experiments/mnist.py --digits 3 8 --factor-loss 1.44` | 300 | 1.44 | 0.01 | 64 |
+| MNIST, 3 vs. 8 | `python experiments/mnist.py --digits 3 8 --factor-loss 1.44` | 300 | 1.44 | 0.01 | 64 |
 | Ames housing | `python experiments/ames.py` | 600 | 20 | 0.01 | 32 |
 | 20 Newsgroups (Basehock) | `python experiments/basehock.py` | 200 | 2 | 0.01 | 64 |
 

@@ -10,10 +10,10 @@ from .animations.synthetic import SyntheticScene
 from .export import FIGURES, render
 
 ALL = {  # scene, options of the GIF
-    "method": (MethodScene, dict(gif_fps=15, gif_width=1200)),
-    "synthetic_masks": (SyntheticScene, dict(gif_fps=15, gif_width=1100)),
-    "mnist_mask": (MnistScene, dict(gif_fps=15, gif_width=1100)),
-    "mnist38_mask": (MnistPairScene, dict(gif_fps=15, gif_width=1100)),
+    "method": (MethodScene, dict(gif_width=1200)),
+    "synthetic_masks": (SyntheticScene, dict(gif_width=1100)),
+    "mnist_mask": (MnistScene, dict(gif_width=1100)),
+    "mnist38_mask": (MnistPairScene, dict(gif_width=1100)),
 }
 VIDEO = ("method",)  # the other videos are only written with --video
 
@@ -23,7 +23,8 @@ def main(arguments=None):
     parser.add_argument("names", nargs="*", help=f"default: all of {', '.join(ALL)}")
     parser.add_argument("--output", type=Path, default=FIGURES)
     parser.add_argument("--workers", type=int, default=6, help="parallel processes")
-    parser.add_argument("--fps", type=int, default=30, help="frame rate of the MP4 files")
+    parser.add_argument("--fps", type=int, default=60,
+                        help="frame rate of the MP4 files, a multiple of 20")
     parser.add_argument("--video", action="store_true", help="write an MP4 for every animation")
     parser.add_argument("--uhd", action="store_true",
                         help="videos 3840 pixels wide, for presentations (use with --output)")

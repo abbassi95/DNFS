@@ -43,14 +43,14 @@ comparing the subset size and the validation score of a model retrained on the s
 
 <p align="center">
   <img src="figures/tradeoff.png" width="100%"
-       alt="Validation score of the retrained task network against the number of features for MNIST, MNIST 3 against 8, 20 Newsgroups and Ames housing, with the score on all features as a dashed line.">
+       alt="Change of the score of the retrained task network against the share of features kept. On MNIST, MNIST 3 vs. 8 and 20 Newsgroups the accuracy is 0.3 to 3.8 points lower than with all features. On Ames the error is higher with 2 and 4 features and lower with 21.">
 </p>
 
 On MNIST and 20 Newsgroups delta had almost no effect, because the mask entries end close to 0 or
 1. The number of features does not always grow with lambda in single runs: on MNIST, lambda = 3, 10
 and 30 kept 94, 67 and 98 pixels. On Ames most selected features have mask values between 0.01 and 0.07, so delta
 matters there: 0.01, 0.05 and 0.1 keep 21, 4 and 2 features. With delta = 0.2 the same two features
-are kept as with 0.1, but the retrained task network failed to train in that run (MAE 176,862 $),
+are kept as with 0.1, but the retrained task network failed to train in that run (MAE 176,862 USD),
 so the point is not shown.
 
 ## Scaled regression target

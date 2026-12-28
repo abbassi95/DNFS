@@ -5,7 +5,7 @@ import numpy as np
 from .. import colors as c
 from .. import style
 from .. import typography as ty
-from ..data import load_json, load_npz, percent, scores
+from ..data import EXAMPLE, load_json, load_npz, percent, scores
 from ..drawing import ramp
 from .synthetic import epoch_at
 
@@ -17,10 +17,11 @@ class MnistScene:
     """Mask on the left, masked test images in the middle, curves on the right."""
 
     duration = TRAINING + HOLD
-    size = (ty.WIDTH, 4.6)
+    size = (ty.WIDTH, 4.35)
     run_file, summary_file = "mnist_lambda10.npz", "mnist_lambda10_summary.json"
-    digits = [(0, 0), (1, 0), (2, 0), (4, 0), (5, 0), (7, 0)]  # digit, example
-    title = "MNIST with ten digits"
+    digits = [(d, EXAMPLE) for d in range(10)]  # digit, example
+    columns = 2
+    title = "MNIST, ten digits"
     accuracy_range = (0.90, 0.96)
     count_ticks = [67, 200, 784]
 
@@ -57,21 +58,23 @@ class MnistScene:
         def box(x, y, w, h):
             return fig.add_axes((x / width, y / height, w / width, h / height))
 
-        side, bottom = 2.98, 0.68
+        side, bottom = 3.0, 0.68
         ax = box(0.11, bottom, side, side)
         self.mask_panel(ax, mask, final)
         style.panel_label(ax, "a", self.mask_title(), dy=6)
 
-        thumb, gap = (side - 0.16) / 3, 0.08
+        rows, gap, x_thumbs = len(self.examples) // self.columns, 0.05, 3.36
+        thumb = (side - (rows - 1) * gap) / rows
         for k, example in enumerate(self.examples):
-            ax = box(3.33 + (k % 2) * (thumb + gap),
-                     bottom + side - thumb - (k // 2) * (thumb + gap), thumb, thumb)
-            style.image(ax, example * mask, c.INTENSITY_MAP, 0, 1)
+            ax = box(x_thumbs + (k % self.columns) * (thumb + gap),
+                     bottom + side - thumb - (k // self.columns) * (thumb + gap), thumb, thumb)
+            style.image(ax, c.masked(example, mask))
             if k == 0:
-                style.panel_label(ax, "b", "Input of the task network", dy=6)
+                style.panel_label(ax, "b", self.input_title, dy=6)
 
         epochs = np.arange(1, self.epochs + 1)
-        left, w, h = 6.02, 2.55, 1.08
+        left = x_thumbs + self.columns * (thumb + gap) + 0.62
+        w, h = ty.WIDTH - 0.21 - left, 1.08
         for y, values, color, label, letter in [
                 (bottom + side - h, self.count, c.SELECTION, "Pixels above $\\delta$", "c"),
                 (bottom + 0.05, 100 * self.accuracy, c.TASK, "Validation accuracy (%)", "d")]:
@@ -84,7 +87,7 @@ class MnistScene:
             ax.set_xlim(1, self.epochs)
             ax.set_xticks([1, 10, 100, 300], ["1", "10", "100", "300"])
             ax.grid(axis="y")
-            style.panel_label(ax, letter, label, x=-0.135, dy=6)
+            style.panel_label(ax, letter, label, x=-0.36 / w, dy=6)
             value = f"{values[epoch - 1]:.0f}" if letter == "c" else f"{values[epoch - 1]:.1f}"
             ax.annotate(value, (1, 1), xycoords="axes fraction", xytext=(0, 5),
                         textcoords="offset points", ha="right", va="bottom",
@@ -113,33 +116,32 @@ class MnistScene:
                      color=c.INK_SECONDARY)
         return fig
 
-    caption = (r"One run, $\lambda$ = 10, seed 0. a: mean over an epoch. b: test images times "
-               "this mask. d: task network during the joint training.")
+    input_title = "Masked inputs"
+    caption = (r"One run, $\lambda$ = 10, seed 0. a: mean over an epoch. b: test images, removed "
+               "pixels gray. d: task network during the joint training.")
 
 
 class MnistPairScene(MnistScene):
-    """The same for the binary task 3 against 8, over the difference of the mean digits."""
+    """The same for the binary task 3 vs. 8, with the outlines of the two mean digits."""
 
     run_file, summary_file = "mnist38_lambda1.44.npz", "mnist38_lambda1.44_summary.json"
-    digits = [(3, 0), (8, 0), (3, 1), (8, 1), (3, 2), (8, 2)]
-    title = "MNIST, only the digits 3 and 8"
+    digits = [(3, 1), (8, 1), (3, 2), (8, 2), (3, 3), (8, 3)]
+    title = "MNIST, 3 vs. 8"
     accuracy_range = (0.96, 1.0)
     count_ticks = [18, 50, 200, 784]
-    caption = (r"One run, $\lambda$ = 1.44, seed 0. a: amber as strong as the mask; slate: more ink "
-               "in an 8, mauve: in a 3. b: test images times the mask. d: joint training.")
+    input_title = "Inputs of the task network"
+    caption = (r"One run, $\lambda$ = 1.44, seed 0. a: mean over an epoch. b: test images, removed "
+               "pixels gray. d: task network during the joint training.")
 
     def mask_title(self):
-        return "Mask, over mean 8 minus mean 3"
+        return "Mask value of every pixel"
 
     def mask_panel(self, ax, mask, final):
-        """Amber with the opacity of the mask over the difference of the mean images."""
-        difference = (self.run["mean8"] - self.run["mean3"]).reshape(28, 28)
-        limit = np.abs(difference).max()
-        style.image(ax, difference, c.SIGNED_MAP, -limit, limit)
-        big = np.kron(np.clip(mask, 0, 1), np.ones((16, 16)))
-        rgba = np.zeros((*big.shape, 4))
-        rgba[..., :3] = c.blend(c.SELECTED, 1)
-        rgba[..., 3] = big
-        ax.imshow(rgba, interpolation="nearest", extent=(-0.5, 27.5, 27.5, -0.5), zorder=3)
-        if final > 0:
-            style.mark_pixels(ax, self.selected, lw=0.9, alpha=final)
+        """The mask in teal under the outlines of the two mean digits."""
+        super().mask_panel(ax, mask, final)
+        for name, color, label, x in [("mean3", c.NEGATIVE, "mean 3", 0.03),
+                                      ("mean8", c.POSITIVE, "mean 8", 0.24)]:
+            style.outline(ax, self.run[name].reshape(28, 28), color, lw=1.5)
+            ax.plot([x, x + 0.045], [0.04] * 2, color=color, lw=1.8, transform=ax.transAxes)
+            ax.text(x + 0.06, 0.04, label, transform=ax.transAxes, va="center",
+                    fontsize=ty.NOTE, color=c.INK_SECONDARY)

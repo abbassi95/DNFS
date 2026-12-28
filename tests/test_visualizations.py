@@ -9,13 +9,14 @@ pytest.importorskip("matplotlib")
 
 import matplotlib.pyplot as plt
 
-from visualizations import data, style
+from visualizations import colors, data, layout, style
 from visualizations.animations.method import STAGES, MethodScene
 from visualizations.animations.mnist import MnistPairScene, MnistScene
 from visualizations.animations.synthetic import SyntheticScene, epoch_at
 from visualizations.drawing import page, path
 from visualizations.figures.ames import LABELS
 from visualizations.figures.convergence import settling_epochs
+from visualizations.figures.shuffling import epoch_bins
 from visualizations.figures.stability import synthetic_counts
 from visualizations.generate_figures import ALL
 
@@ -109,10 +110,67 @@ def test_arrows_of_zero_length():
 def test_scenes_draw_at_all_transitions(scene):
     scene = scene()
     starts = [s for s, _ in STAGES] if isinstance(scene, MethodScene) else [0, 5]
-    for time in [*starts, *(s + 1 / 30 for s in starts), scene.duration - 1 / 30]:
+    for time in [*starts, *(s + 1 / 60 for s in starts), scene.duration - 1 / 60]:
         figure = scene.draw(time)
         assert figure.get_figwidth() == pytest.approx(scene.size[0])
         plt.close(figure)
+
+
+@pytest.mark.parametrize("scene", SCENES)
+def test_text_in_the_scenes_is_not_clipped_or_overlapping(scene):
+    scene = scene()
+    ends = [s for s, _ in STAGES[1:]] if isinstance(scene, MethodScene) else [2, 9]
+    for time in [*(s - 0.1 for s in ends), scene.duration - 1]:
+        assert layout.problems(scene.draw(time)) == [], time
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_text_in_the_figures_is_not_clipped_or_overlapping(name, tmp_path, monkeypatch):
+    drawn = []
+    monkeypatch.setattr("matplotlib.figure.Figure.savefig", lambda fig, *a, **k: drawn.append(fig))
+    ALL[name](tmp_path)
+    assert layout.problems(drawn[0]) == []
+
+
+def test_layout_check_finds_problems():
+    fig = plt.figure()
+    fig.text(0.5, 0.5, "first label")
+    fig.text(0.51, 0.5, "second label")
+    fig.text(0.98, 0.1, "clipped label")
+    assert [p.split(":")[0] for p in layout.problems(fig)] == ["outside the canvas", "overlap"]
+
+
+def test_caption_names_the_right_samples():
+    order = data.load_npz("method_step_seed15.npz")["permutation"]
+    assert f"row 1 meets the mask made from sample {order[0] + 1}" in STAGES[3][1]
+
+
+def test_gif_frames_have_equal_length():
+    from PIL import Image
+    for file in sorted((data.ROOT / "docs" / "figures").glob("*.gif")):
+        with Image.open(file) as gif:
+            lengths = set()
+            for k in range(gif.n_frames):
+                gif.seek(k)
+                lengths.add(gif.info["duration"])
+        assert lengths == {50}, file.name
+
+
+def test_masked_image_and_readable_text():
+    image = np.array([[0.0, 1.0], [0.0, 1.0]])
+    seen = colors.masked(image, [[1, 1], [0, 0]])
+    np.testing.assert_allclose(seen[0], [[1, 1, 1], colors.to_rgb(colors.INK)])
+    np.testing.assert_allclose(seen[1], [colors.to_rgb(colors.REMOVED)] * 2)
+    shares = {r["optimal"] for r in data.load_csv("sweep_seeds0-14.csv")}  # in parameter_study
+    for value in shares:
+        color = colors.MASK_MAP(value)[:3]
+        light, dark = sorted([colors.luminance(color),
+                              colors.luminance(colors.readable_on(color))], reverse=True)
+        assert (light + 0.05) / (dark + 0.05) >= 4.5
+
+
+def test_epoch_bins_cover_all_epochs_once():
+    np.testing.assert_array_equal(np.concatenate(epoch_bins(400)), np.arange(1, 401))
 
 
 @pytest.mark.parametrize("name", ["convergence", "benchmarks", "ames_features"])

@@ -11,6 +11,7 @@ from .export import ROOT
 DATA = ROOT / "docs" / "data"
 FEATURES = [f"$x_{i}$" for i in range(10)]
 SEEDS = list(range(15, 25))
+EXAMPLE = 2  # the figures show the third test image of every digit
 
 
 @dataclass(frozen=True)

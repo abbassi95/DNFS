@@ -22,64 +22,78 @@ def synthetic_counts():
     return counts
 
 
+def _shade(count):
+    return c.blend(c.SELECTED, 0.12 + 0.88 * count / 10) if count else c.EMPTY
+
+
 def stability(output=None):
-    """Selection counts of the synthetic features and of the MNIST pixels for 3 against 8."""
+    """Selection counts of the synthetic features and of the MNIST pixels for 3 vs. 8."""
     counts = synthetic_counts()
     runs = load_npz("mnist38_lambda1.44_seeds0-9.npz")
     frequency = runs["selected"].sum(axis=0)
     means = load_npz("mnist38_lambda1.44.npz")
 
-    fig = style.figure(4.15)
-    ax = fig.add_axes((0.185, 0.10, 0.445, 0.625))
+    fig = style.figure(4.35)
+    ax = fig.add_axes((0.155, 0.075, 0.41, 0.70))
     position, x = {}, 0.0
     for group in GROUPS:
         for i in group:
             position[i] = x
             x += 1
-        x += 0.45
-    for row in range(len(TASKS)):
+        x += 0.4
+    for row, task in enumerate(TASKS):
+        y = len(TASKS) - 1 - row
         for i, px in position.items():
             n = counts[row, i]
-            ax.add_patch(plt.Rectangle((px, len(TASKS) - 1 - row), 0.94, 0.9, lw=0,
-                                       facecolor=c.blend(c.SELECTED, n / 10, "#F1F5F9")))
-            ax.text(px + 0.47, len(TASKS) - 1 - row + 0.43, str(n), ha="center", va="center",
-                    fontsize=ty.LABEL, color=c.INK if n else c.INACTIVE_LINE)
+            ax.add_patch(plt.Rectangle((px, y), 0.95, 0.92, lw=0.6, ec=c.GRID, fc=_shade(n)))
+            ax.text(px + 0.475, y + 0.44, str(n), ha="center", va="center",
+                    fontsize=ty.TITLE if n else ty.NOTE, fontweight="semibold" if n else "normal",
+                    color=c.INK if n else c.INACTIVE_LINE)
+        ax.text(-0.25, y + 0.44, task.title.replace(", ", ",\n"), ha="right", va="center",
+                fontsize=ty.LABEL, linespacing=1.15)
     for i, px in position.items():
-        ax.text(px + 0.47, len(TASKS) + 0.04, FEATURES[i], ha="center", va="bottom",
-                fontsize=ty.LABEL)
-    for k, group in enumerate(GROUPS):
+        ax.text(px + 0.475, len(TASKS) + 0.05, FEATURES[i], ha="center", va="bottom",
+                fontsize=ty.TITLE)
+    for group in GROUPS:
         left = position[group[0]]
-        ax.plot([left, left + 1.94], [-0.14] * 2, color=c.INK_SECONDARY, lw=0.8)
-        ax.text(left + 0.97, -0.24, "pair" if k < 4 else "noise", ha="center", va="top",
-                fontsize=ty.NOTE, color=c.INK_SECONDARY)
-    for row, task in enumerate(TASKS):
-        ax.text(-0.25, len(TASKS) - 1 - row + 0.43, task.title.replace(", ", ",\n"), ha="right",
-                va="center", fontsize=ty.LABEL, linespacing=1.15)
-    ax.set_xlim(0, x - 0.45)
-    ax.set_ylim(-0.6, len(TASKS) + 0.4)
+        ax.plot([left, left + 1.95], [-0.10] * 2, color=c.INK_SECONDARY, lw=0.9)
+    for first, last, label in [(0, 3, "pairs of redundant features"), (4, 4, "noise")]:
+        middle = (position[GROUPS[first][0]] + position[GROUPS[last][1]] + 0.95) / 2
+        ax.text(middle, -0.17, label, ha="center", va="top", fontsize=ty.NOTE,
+                color=c.INK_SECONDARY)
+    ax.set_xlim(0, x - 0.4)
+    ax.set_ylim(-0.5, len(TASKS) + 0.32)
     ax.axis("off")
-    fig.text(0.0125, 0.79, "a", fontsize=ty.TITLE, fontweight="semibold")
-    fig.text(0.0325, 0.79, "Synthetic data: runs that select a feature (of 10)",
-             fontsize=ty.TITLE - 0.8)
 
-    side = 2.6
-    ax = fig.add_axes((0.675, 0.10, side / ty.WIDTH, side / fig.get_figheight()))
-    outline = (means["mean3"] + means["mean8"]).reshape(28, 28) / 2
-    style.image(ax, outline, c.INTENSITY_MAP, 0, 3.2)
+    # The part of the image that holds all selected pixels, enlarged so that counts are readable.
+    rows, columns = (3, 26), (4, 24)
+    side = 0.70 * fig.get_figheight() / (rows[1] - rows[0])
+    ax = fig.add_axes((0.985 - side * (columns[1] - columns[0]) / ty.WIDTH, 0.075,
+                       side * (columns[1] - columns[0]) / ty.WIDTH, 0.70))
+    style.image(ax, np.zeros((28, 28)), c.INTENSITY_MAP, 0, 1)
     for i in np.flatnonzero(frequency):
-        ax.add_patch(plt.Rectangle((i % 28 - 0.5, i // 28 - 0.5), 1, 1, lw=0.4, ec="white",
-                                   facecolor=c.blend(c.SELECTED, 0.18 + 0.82 * frequency[i] / 10,
-                                                     "#FFFFFF")))
-        if frequency[i] >= 5:
-            ax.text(i % 28, i // 28 + 0.06, str(frequency[i]), ha="center", va="center",
-                    fontsize=4.6, color=c.INK)
+        ax.add_patch(plt.Rectangle((i % 28 - 0.5, i // 28 - 0.5), 1, 1, lw=0.6, ec="white",
+                                   fc=_shade(frequency[i]), zorder=3))
+        if frequency[i] > 1:
+            ax.text(i % 28, i // 28 + 0.05, str(frequency[i]), ha="center", va="center",
+                    fontsize=ty.SMALL, color=c.INK, zorder=6)
+    for name, color in [("mean3", c.blend(c.NEGATIVE, 0.6)), ("mean8", c.blend(c.POSITIVE, 0.55))]:
+        style.outline(ax, means[name].reshape(28, 28), color, lw=1.6, zorder=2)
+    ax.set_xlim(columns[0] - 0.5, columns[1] - 0.5)
+    ax.set_ylim(rows[1] - 0.5, rows[0] - 0.5)
+    left = ax.get_position().x0
     sizes = runs["selected"].sum(axis=1)
-    fig.text(0.675, 0.79, "b", fontsize=ty.TITLE, fontweight="semibold")
-    fig.text(0.695, 0.79, "MNIST, 3 against 8: pixels", fontsize=ty.TITLE - 0.8)
-    fig.text(0.675, 0.045, f"{sizes.min()} to {sizes.max()} pixels per run, "
+    fig.text(left, 0.055, f"{sizes.min()} to {sizes.max()} pixels per run, "
              f"{np.count_nonzero(frequency)} different ones", fontsize=ty.NOTE,
-             color=c.INK_SECONDARY)
-    style.heading(fig, "Which features are selected again with another seed",
-                  "Ten runs per task (synthetic data: seeds 15 to 24, MNIST: seeds 0 to 9). "
-                  "Darker amber: selected in more runs.")
+             color=c.INK_SECONDARY, va="top")
+    ax.plot([], [], color=c.blend(c.NEGATIVE, 0.6), lw=1.6, label="mean 3")
+    ax.plot([], [], color=c.blend(c.POSITIVE, 0.55), lw=1.6, label="mean 8")
+    ax.legend(loc="lower right", bbox_to_anchor=(1.03, 0.995), ncol=2, handlelength=0.9,
+              handletextpad=0.35, columnspacing=0.8, borderaxespad=0.2)
+
+    style.panel_title(fig, 0.0125, 0.82, "a", "Synthetic data")
+    style.panel_title(fig, left, 0.82, "b", "MNIST, 3 vs. 8")
+    style.heading(fig, "Most seeds select the same synthetic features, but not the same pixels",
+                  "Number of runs, of ten, that select a feature or pixel (synthetic data: seeds "
+                  "15 to 24, MNIST: seeds 0 to 9). Pixels without a number: one run.")
     return save_figure(fig, "stability", output)
