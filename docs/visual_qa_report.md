@@ -62,7 +62,7 @@ show differences.
 | 360 to 390 pixels (phone) | titles and shapes readable, axis labels and matrix labels are not without zooming |
 
 All images have a white background, also on a dark page. The README was looked at locally on a light
-and a dark page. The rendering of the formulas on GitHub itself was not checked.
+and a dark page. All formulas and images also render on GitHub.
 
 [before_after.jpg](before_after.jpg) shows the old and the new version of each figure. It is made
 with `python -m visualizations.before_after OLD_DIR docs/before_after.jpg`, where `OLD_DIR` holds the
